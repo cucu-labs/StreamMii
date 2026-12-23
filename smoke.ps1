@@ -56,6 +56,64 @@ try {
         @(Get-ChildItem $folder -Filter "*.srt").Count -ne 3) {
         throw "Subtitles were mixed between files or folders"
     }
+    # Move the EXE between installs and confirm that preferences follow the user.
+    $install = Join-Path $root "Install"
+    $otherInstall = Join-Path $root "Moved"
+    New-Item $install,$otherInstall -ItemType Directory | Out-Null
+    $legacy = Join-Path $install "StreamMii.json"
+    $first = Join-Path $install "StreamMii.exe"
+    $second = Join-Path $otherInstall "StreamMii.exe"
+    Copy-Item $Exe $first
+    Copy-Item $Exe $second
+    $example = @{input=$source;library=$library;settings=@{encoder="cpu";video_bitrate=950}}
+    $example | ConvertTo-Json | Set-Content $legacy -Encoding UTF8
+    $savedAppData = $env:APPDATA
+    try {
+        $env:APPDATA = Join-Path $root "Profile"
+        $prefs = Join-Path $env:APPDATA "StreamMii\StreamMii.json"
+        "0" | & $first | Out-Null
+        if ($LASTEXITCODE -or (Get-Content $prefs -Raw | ConvertFrom-Json).settings.video_bitrate -ne 950) {
+            throw "Could not import 0.0.6 preferences"
+        }
+        @("8","7","1250","0","0") | & $second | Out-Null
+        if ($LASTEXITCODE -or (Test-Path (Join-Path $otherInstall "StreamMii.json"))) {
+            throw "Moved EXE still uses the installation folder"
+        }
+        $screen = @("8","0","0") | & $first
+        if ($LASTEXITCODE -or !($screen -match '1250 kbps') -or
+            (Get-Content $legacy -Raw | ConvertFrom-Json).settings.video_bitrate -ne 950) {
+            throw "Legacy file was modified or took priority over AppData"
+        }
+    } finally {
+        $env:APPDATA = $savedAppData
+    }
+
+    # Keep compatible video and AAC, encode the incompatible second audio track.
+    $mixed = Join-Path $root "Mixed.mkv"
+    & ffmpeg -v error -f lavfi -i color=size=640x360:rate=25 -f lavfi -i sine=sample_rate=48000 `
+        -map 0:v -map 1:a -map 1:a -t 3 -c:v libx264 -profile:v baseline -level:v 3.0 `
+        -ac 2 -c:a:0 aac -b:a:0 96k -c:a:1 flac $mixed
+    if ($LASTEXITCODE) { throw "Mixed fixture failed" }
+    $report = Join-Path $root "smart.json"
+    & $Exe run $mixed -o $library --report $report
+    if ($LASTEXITCODE) { throw "Smart conversion failed" }
+    $row = (Get-Content $report -Raw | ConvertFrom-Json)[0]
+    if ($row.video -ne "copy" -or !$row.audio_copy[0] -or $row.audio_copy[1]) {
+        throw "Unexpected stream selection"
+    }
+    $hashes = & ffmpeg -v error -i $mixed -map 0:v -map 0:a -c copy -f streamhash -
+    $result = & ffmpeg -v error -i $row.output -map 0:v -map 0:a -c copy -f streamhash -
+    if ($LASTEXITCODE -or $hashes.Count -ne 3 -or $result.Count -ne 3 -or
+        $result[0] -ne $hashes[0] -or $result[1] -ne $hashes[1] -or $result[2] -eq $hashes[2]) {
+        throw "Stream copy did not preserve the expected tracks"
+    }
+    $retry = Join-Path $root "failed.json"
+    ConvertTo-Json -InputObject @(@{source=$episode;status="converted"},@{source=$mixed;status="failed"}) | Set-Content $retry -Encoding UTF8
+    $retryLog = & $Exe run $mixed $episode -o $library --retry-failed $retry --dry-run --reencode
+    if ($LASTEXITCODE -or !($retryLog -match '1 total, 0 skipped') -or
+        !($retryLog -match 'Plan: encode') -or ($retryLog -match 'Show.S02')) {
+        throw "Retry should only include the failed input"
+    }
     "Passed"
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force

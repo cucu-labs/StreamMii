@@ -2,11 +2,11 @@
 
 <p align="center">
   Convert and sort movies, TV shows and music for WiiMC on the Nintendo Wii.<br>
-  <strong>0.0.6</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+ (x64)
+  <strong>0.0.7 preview</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+ (x64)
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.6-cpp/streammii.exe">Download streammii.exe</a></strong>
+  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.6-cpp/streammii.exe">Download stable 0.0.6</a></strong>
   &nbsp;·&nbsp; <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.6-cpp">Release notes</a>
   &nbsp;·&nbsp; <a href="#license">License</a>
 </p>
@@ -19,21 +19,34 @@
 
 StreamMii uses FFmpeg to convert MP4, MKV and AVI videos to **MKV** (H.264 + AAC) with matching subtitles. Music files become **MP3s**. Your originals stay where they are.
 
-For GPU encoding, open **Settings → Encoder** and pick NVIDIA NVENC, AMD AMF or Intel QSV.
+## What's new in 0.0.7?
+
+- **Smart conversion** copies compatible tracks and encodes the rest. Use `--reencode` to encode every track.
+- **Auto** in Settings → Encoder tests NVENC, QSV and AMF, with CPU fallback. The progress bar shows FPS and time remaining.
+- Pick **6** after choosing a category to reorder the batch. If anything fails, **7** retries just those files.
+- Optional OMDb lookups use `STREAMMII_OMDB_API_KEY`. Enable them in Settings to look up movie and series titles.
+
+## Moving StreamMii
+
+Run the new menu once beside your old `StreamMii.json`. It copies your settings to `%APPDATA%\StreamMii\StreamMii.json` if you don't already have a profile. You can then move the EXE. To switch PCs, copy that JSON file to the same location on the new PC and check the folder paths in Settings.
+
+New installs default to `Incoming` and `Library` under Videos\StreamMii. Keep the library's `.streammii` folder for conversion history. CLI runs use their own defaults and `--config`.
 
 <details>
 <summary><strong>Command line examples</strong></summary>
 
 ```powershell
+.\streammii.exe --settings-path
 .\streammii.exe doctor --test-gpu
 .\streammii.exe run "D:\Incoming" -o "E:\Library" --dry-run
-.\streammii.exe run "D:\Incoming" -o "E:\Library" --encoder nvidia
+.\streammii.exe run "D:\Incoming" -o "E:\Library" --encoder auto --order smallest --report batch.json
+.\streammii.exe run "D:\Incoming" -o "E:\Library" --encoder auto --retry-failed batch.json
 .\streammii.exe run --help
 ```
 
 </details>
 
-## How much faster is it?
+## 0.0.6 benchmarks
 
 | Test | [0.0.5 (Python)](https://github.com/cucu-labs/StreamMii/tree/0.0.5) | [0.0.6 (previous)](https://github.com/cucu-labs/StreamMii/tree/46905697bea765006869722262d89b88b4270b70) | 0.0.6 (optimized) |
 | :--- | ---: | ---: | ---: |
@@ -49,11 +62,9 @@ Median of 5 runs after warm-up. Same 25-second clip (720p → 360p, 30 FPS), sam
 
 ## Compiling on Windows
 
-Install Git and Visual Studio with **Desktop development with C++** and **C++ CMake tools for Windows**. Open Developer PowerShell for Visual Studio and run
+Install Visual Studio with **Desktop development with C++** and **C++ CMake tools for Windows**. Open Developer PowerShell for Visual Studio in the source folder.
 
 ```powershell
-git clone --branch 0.0.6 --single-branch https://github.com/cucu-labs/StreamMii.git
-cd StreamMii
 cmake -S . -B build -A x64
 cmake --build build --config Release
 .\build\Release\StreamMii.exe --version

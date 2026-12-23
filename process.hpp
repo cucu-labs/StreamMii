@@ -1,11 +1,13 @@
 #pragma once
 #include <filesystem>
 #include <fstream>
+#include <functional>
 #include <iostream>
-#include <mutex>
 #include <json.hpp>
+#include <mutex>
 #include <regex>
 #include <set>
+#include <shlobj.h>
 #include <sstream>
 #include <vector>
 #include <windows.h>
@@ -76,7 +78,8 @@ inline wstring quoteArg(const wstring &s) {
     }
     return q + wstring(2 * slashes, L'\\') + L"\"";
 }
-inline string run(const string &tool, const Args &args, double timeout = 0) {
+inline string run(const string &tool, const Args &args, double timeout = 0,
+                  const function<void(const char *, size_t)> &consume = {}) {
     checkCancel();
     Path exe = executable(tool);
     wstring command = quoteArg(exe.native());
@@ -119,7 +122,10 @@ inline string run(const string &tool, const Args &args, double timeout = 0) {
             if (PeekNamedPipe(reader.h, nullptr, 0, nullptr, &avail, nullptr) && avail) {
                 if (!ReadFile(reader.h, buf, min<DWORD>(sizeof(buf), avail), &n, nullptr))
                     throw runtime_error("Pipe read failed");
-                out.append(buf, n);
+                if (consume)
+                    consume(buf, n);
+                else
+                    out.append(buf, n);
                 continue;
             }
             if (WaitForSingleObject(proc.h, 15) == WAIT_OBJECT_0) {

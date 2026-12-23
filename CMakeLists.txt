@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(StreamMii VERSION 0.0.6 LANGUAGES CXX)
+project(StreamMii VERSION 0.0.7 LANGUAGES CXX)
 if(NOT WIN32)
   message(FATAL_ERROR "StreamMii needs Windows")
 endif()
@@ -8,6 +8,7 @@ file(DOWNLOAD https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_inc
      "${JSON_HEADER}" TLS_VERIFY ON
      EXPECTED_HASH SHA256=9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6)
 add_executable(StreamMii main.cpp)
+target_link_libraries(StreamMii PRIVATE winhttp shell32 ole32 uuid)
 target_include_directories(StreamMii PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 target_compile_features(StreamMii PRIVATE cxx_std_17)
 target_compile_definitions(StreamMii PRIVATE UNICODE _UNICODE NOMINMAX WIN32_LEAN_AND_MEAN _WIN32_WINNT=0x0601 WINVER=0x0601)

@@ -1,5 +1,5 @@
 #pragma once
-#include "jobs.hpp"
+#include "preferences.hpp"
 #include <iomanip>
 
 // Use console attributes instead of ANSI escapes on Windows 7.
@@ -40,7 +40,7 @@ class MenuScreen {
  ___/ / /_/ /  /  __/ /_/ / / / / / / /  / / / /
 /____/\__/_/   \___/\__,_/_/ /_/ /_/_/  /_/_/_/
 )logo";
-        cout << "  STREAMMII 0.0.6   /   " << label << "\n\n";
+        cout << "  STREAMMII 0.0.7   /   " << label << "\n\n";
     }
     void item(int id, const string &label, int width = 0) const {
         color(purple);
@@ -70,8 +70,9 @@ class MenuScreen {
         return choose(i, fallback);
     }
 };
-static const Args encoderIds = {"amd", "nvidia", "cpu", "intel"};
-static const Args encoderNames = {"AMD (AMF)", "NVIDIA (NVENC)", "CPU (libx264)", "Intel (QSV)"};
+static const Args encoderIds = {"amd", "nvidia", "cpu", "intel", "auto"};
+static const Args encoderNames = {"AMD (AMF)", "NVIDIA (NVENC)", "CPU (libx264)", "Intel (QSV)",
+                                  "Auto (test GPUs, then CPU)"};
 
 string encoderLabel(const Options &o) {
     if (o.settings.at("profile") == "mpeg4")
@@ -104,7 +105,9 @@ void settingsMenu(const MenuScreen &screen, Options &o) {
              "Subtitles: " + s["subtitles"].get<string>(), "Maximum FPS: " + s["max_fps"].dump(),
              "Video: " + s["video_bitrate"].dump() + " kbps",
              "AAC: " + s["audio_bitrate"].dump() + " kbps",
-             "MP3: " + s["mp3_bitrate"].dump() + " kbps"});
+             "MP3: " + s["mp3_bitrate"].dump() + " kbps",
+             string("Smart conversion: ") + (s["smart"].get<bool>() ? "on" : "off"),
+             string("OMDb title lookup: ") + (s["online_metadata"].get<bool>() ? "on" : "off")});
         if (!choice)
             return;
         Options next = o;
@@ -126,6 +129,18 @@ void settingsMenu(const MenuScreen &screen, Options &o) {
             case 5:
                 settings["subtitles"] = s["subtitles"] == "keep" ? "none" : "keep";
                 break;
+            case 10:
+                settings["smart"] = !s["smart"].get<bool>();
+                break;
+            case 11:
+                if (!s["online_metadata"].get<bool>()) {
+                    cout << "  Send movie and series titles and years to OMDb.\n"
+                            "  Set STREAMMII_OMDB_API_KEY in Windows before launching.\n";
+                    if (lower(ask("  Enable lookups? (y/n)", "n")) != "y")
+                        continue;
+                }
+                settings["online_metadata"] = !s["online_metadata"].get<bool>();
+                break;
             default: {
                 const Args keys = {"max_fps", "video_bitrate", "audio_bitrate", "mp3_bitrate"};
                 auto key = keys.at(choice - 6);
@@ -137,14 +152,7 @@ void settingsMenu(const MenuScreen &screen, Options &o) {
             }
             }
             validate(next);
-            if (within(fs::absolute(next.inputs.front()).lexically_normal(),
-                       fs::absolute(next.library).lexically_normal()))
-                throw runtime_error("Choose a library separate from the input.");
-            writeReport(appDir / "StreamMii.json",
-                        {{"input", next.inputs.front().u8string()},
-                         {"library", next.library.u8string()},
-                         {"settings", settings}},
-                        true);
+            savePreferences(next);
             o = move(next);
         } catch (const exception &e) {
             checkCancel();
@@ -156,12 +164,15 @@ void settingsMenu(const MenuScreen &screen, Options &o) {
 
 void toolsMenu(const MenuScreen &screen, const Options &o) {
     while (true) {
-        int choice = screen.list("TOOLS / HELP",
-                                 {"Check FFmpeg and test GPU support", "How to use StreamMii"});
+        int choice =
+            screen.list("TOOLS / HELP", {"Check FFmpeg and test GPU support",
+                                         "How to use StreamMii", "Show settings location"});
         if (!choice)
             return;
         if (choice == 1)
             doctor(o, true);
+        else if (choice == 3)
+            cout << "\n  " << settingsPath().u8string() << "\n";
         else
             cout << "\n  Drag media onto StreamMii.exe or set your folders in Settings.\n"
                     "  Pick a category and preview with 2 before converting with 1.\n"
@@ -171,7 +182,62 @@ void toolsMenu(const MenuScreen &screen, const Options &o) {
     }
 }
 
-void categoryMenu(const MenuScreen &screen, Options o, bool remember) {
+void reorderMenu(const MenuScreen &screen, Options &o) {
+    Options scanOptions = o;
+    setRoots(scanOptions);
+    auto files = fileQueue(scanOptions);
+    if (files.empty()) {
+        ask("  No files found. Press Enter");
+        return;
+    }
+    size_t start = 0;
+    constexpr size_t pageSize = 10;
+    while (true) {
+        screen.page("BATCH ORDER");
+        for (size_t i = start; i < min(start + pageSize, files.size()); ++i)
+            cout << setw(4) << i + 1 << " > " << files[i].u8string() << "\n";
+        cout << "\n  " << files.size() << " files   |   N/P page   R reverse   0 reset\n"
+             << "  Enter two positions to move a file, e.g. 3 1.\n";
+        auto command = lower(ask("  Move (Enter to keep this order)"));
+        if (command.empty()) {
+            o.priority = move(files);
+            return;
+        }
+        if (command == "0") {
+            o.priority.clear();
+            return;
+        }
+        if (command == "n") {
+            if (start + pageSize < files.size())
+                start += pageSize;
+            continue;
+        }
+        if (command == "p") {
+            if (start >= pageSize)
+                start -= pageSize;
+            continue;
+        }
+        if (command == "r") {
+            reverse(files.begin(), files.end());
+            start = 0;
+            continue;
+        }
+        istringstream input(command);
+        size_t from, to;
+        string trailing;
+        if (!(input >> from >> to) || input >> trailing || !from || !to ||
+            max(from, to) > files.size()) {
+            ask("  Invalid positions. Press Enter");
+            continue;
+        }
+        auto file = files[from - 1];
+        files.erase(files.begin() + (from - 1));
+        files.insert(files.begin() + (to - 1), move(file));
+        start = ((to - 1) / pageSize) * pageSize;
+    }
+}
+
+void categoryMenu(const MenuScreen &screen, Options o) {
     if (o.category == "adult") {
         const Args modes = {"solo", "group", "hentai", "jav", "lgbt-solo", "lgbt-group"};
         int mode =
@@ -191,6 +257,8 @@ void categoryMenu(const MenuScreen &screen, Options o, bool remember) {
         if (o.sport.empty())
             return;
     }
+    vector<Path> failures;
+    bool retryCopy = false;
     while (true) {
         screen.page(folder(o.category));
         cout << "  From: "
@@ -209,12 +277,19 @@ void categoryMenu(const MenuScreen &screen, Options o, bool remember) {
         screen.item(3, "Organize without converting");
         screen.item(4, "Correct title / year / season");
         screen.item(5, "Preview organization only");
+        screen.item(6, o.priority.empty() ? "Reorder batch" : "Reorder batch (custom order)");
+        if (!failures.empty())
+            screen.item(7, "Retry failed files (" + to_string(failures.size()) + ")");
         cout << "\n";
         screen.item(0, "Back");
-        int action = screen.choose(5, "2");
+        int action = screen.choose(failures.empty() ? 6 : 7, "2");
         if (!action)
             return;
         try {
+            if (action == 6) {
+                reorderMenu(screen, o);
+                continue;
+            }
             if (action == 4) {
                 auto edited = o;
                 cout << "  Leave blank to use the detected value.\n";
@@ -229,19 +304,20 @@ void categoryMenu(const MenuScreen &screen, Options o, bool remember) {
             o.copyOnly = action == 3 || action == 5;
             validate(o);
             cout << "\n  Scanning your media...\n\n";
-            if (remember && !o.preview && !fs::exists(appDir / "StreamMii.json") &&
-                fs::exists(o.inputs.front()) &&
-                !within(fs::absolute(o.inputs.front()).lexically_normal(),
-                        fs::absolute(o.library).lexically_normal())) {
-                try {
-                    writeReport(appDir / "StreamMii.json", {{"input", o.inputs.front().u8string()},
-                                                            {"library", o.library.u8string()},
-                                                            {"settings", o.settings}});
-                } catch (const exception &e) {
-                    cerr << "Could not remember folders: " << e.what() << "\n";
+            if (o.preview)
+                batch(o);
+            else {
+                Options runOptions = o;
+                if (action == 7) {
+                    runOptions.retryOnly = true;
+                    runOptions.priority = failures;
+                    runOptions.copyOnly = retryCopy;
                 }
+                vector<Path> newFailures;
+                batch(runOptions, &newFailures);
+                failures = move(newFailures);
+                retryCopy = runOptions.copyOnly;
             }
-            batch(o);
         } catch (const exception &e) {
             checkCancel();
             cerr << e.what() << "\n";
@@ -253,22 +329,26 @@ void categoryMenu(const MenuScreen &screen, Options o, bool remember) {
 int menu(Options dropped) {
     MenuScreen screen;
     Options o;
-    auto prefs = appDir / "StreamMii.json";
-    json data = json::object();
-    if (fs::exists(prefs)) {
-        data = json::parse(ifstream(prefs));
-        config(o, data.at("settings"));
-        validate(o);
-    }
-    o.inputs.push_back(fs::u8path(data.value("input", (appDir / "Incoming").u8string())));
-    o.library = fs::u8path(data.value("library", (appDir / "Library").u8string()));
-    if (data.empty() || !dropped.inputs.empty()) {
+    const bool saved = loadPreferences(o);
+    if (!saved || !dropped.inputs.empty()) {
         screen.page("WELCOME");
         cout << "  Media made ready for your Wii.\n\n"
                 "  Paste a folder path or press Enter for the default.\n\n";
-        if (dropped.inputs.empty())
-            o.inputs[0] = folderPrompt("Folder with your media", o.inputs[0]);
+        if (dropped.inputs.empty()) {
+            auto original = o.inputs.front();
+            o.inputs[0] = folderPrompt("Folder with your media", original);
+            if (o.inputs.front() == original)
+                fs::create_directories(original);
+        }
         o.library = folderPrompt("Folder for your Wii library", o.library);
+        if (dropped.inputs.empty()) {
+            try {
+                savePreferences(o, false);
+            } catch (const exception &e) {
+                cerr << "Could not remember folders: " << e.what() << "\n";
+                ask("  Press Enter to continue");
+            }
+        }
     }
     const Args modes = {
         "auto",   "audio", "adult",        "documentaries", "k-drama",  "anime",    "sports",
@@ -304,7 +384,7 @@ int menu(Options dropped) {
                 Options selection = o;
                 selection.inputs = sources;
                 selection.category = modes.at(n < 8 ? n - 1 : n - 3);
-                categoryMenu(screen, selection, dropped.inputs.empty());
+                categoryMenu(screen, selection);
             }
         } catch (const exception &e) {
             checkCancel();

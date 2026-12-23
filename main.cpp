@@ -31,8 +31,14 @@ int number(string value, int lo, int hi) {
 void validate(const Options &o) {
     auto &s = o.settings;
     folder(o.category);
-    if (!encoders.count(s.at("encoder").get<string>()))
-        throw runtime_error("Encoder must be cpu, nvidia, intel or amd");
+    if (s.at("encoder") != "auto" && !encoders.count(s.at("encoder").get<string>()))
+        throw runtime_error("Encoder must be auto, cpu, nvidia, intel or amd");
+    for (string k : {"smart", "online_metadata"})
+        if (!s.at(k).is_boolean())
+            throw runtime_error(k + " must be true or false");
+    for (string k : {"ffmpeg", "ffprobe"})
+        if (!s.at(k).is_string() || s.at(k) == "")
+            throw runtime_error(k + " must name an executable");
     if (s.at("profile") != "h264" && s.at("profile") != "mpeg4")
         throw runtime_error("Choose h264 or mpeg4");
     if (s.at("subtitles") != "keep" && s.at("subtitles") != "none")
@@ -68,13 +74,16 @@ void config(Options &o, json data) {
 #include "menu.hpp"
 
 void help() {
-    cout << R"(StreamMii 0.0.6
+    cout << R"(StreamMii 0.0.7
+StreamMii --settings-path
 StreamMii doctor [--test-gpu] [--config FILE]
 StreamMii run INPUT... -o LIBRARY [options]
   --dry-run  --organize-only  --no-recursive  --force  --quiet
   --category NAME  --title NAME  --year YYYY  --season N  --sport NAME
   --adult-mode solo|group|lgbt-solo|lgbt-group|jav|hentai  --creator NAME
-  --encoder cpu|amd|intel|nvidia  --profile h264|mpeg4  --subtitles keep|none
+  --smart | --reencode  --online-metadata (uses STREAMMII_OMDB_API_KEY)
+  --order name|reverse|smallest|largest  --retry-failed REPORT
+  --encoder auto|cpu|amd|intel|nvidia  --profile h264|mpeg4  --subtitles keep|none
   --video-bitrate KBPS  --audio-bitrate KBPS  --mp3-bitrate KBPS
   --max-fps N  --timeout SECONDS  --config FILE  --report FILE  --state-dir DIR
 Categories:
@@ -84,8 +93,12 @@ Categories:
     cout << "\n";
 }
 int cli(Args a) {
+    if (a[0] == "--settings-path") {
+        cout << settingsPath().u8string() << "\n";
+        return 0;
+    }
     if (a[0] == "--version") {
-        cout << "StreamMii 0.0.6\n";
+        cout << "StreamMii 0.0.7\n";
         return 0;
     }
     if (find(a.begin(), a.end(), "--help") != a.end() || a[0] == "-h") {
@@ -126,6 +139,14 @@ int cli(Args a) {
             o.quiet = true;
         else if (k == "--no-recursive")
             o.recursive = false;
+        else if (k == "--smart" || k == "--reencode")
+            overrides["smart"] = k == "--smart";
+        else if (k == "--online-metadata")
+            overrides["online_metadata"] = true;
+        else if (k == "--order")
+            o.order = next();
+        else if (k == "--retry-failed")
+            o.retryReport = fs::u8path(next());
         else if (k == "--category")
             o.category = next();
         else if (k == "--title")

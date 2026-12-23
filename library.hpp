@@ -1,4 +1,5 @@
 #pragma once
+#include "metadata.hpp"
 #include "process.hpp"
 
 inline const vector<pair<string, string>> categories = {{"auto", "Auto"},
@@ -26,12 +27,15 @@ inline const set<string> subExt = {".srt", ".ass", ".ssa", ".vtt"};
 struct Options {
     string category = "auto", sport, mode, people, title, year, season;
     vector<Path> inputs;
-    Path library, state, report;
+    Path library, state, report, retryReport;
+    vector<Path> priority;
+    bool retryOnly = false;
+    string order = "name";
     bool preview = false, copyOnly = false, force = false, recursive = true, quiet = false;
     json settings = {{"encoder", "cpu"},     {"profile", "h264"},   {"video_bitrate", 1000},
                      {"audio_bitrate", 128}, {"mp3_bitrate", 192},  {"max_fps", 30},
                      {"timeout", 0},         {"subtitles", "keep"}, {"ffmpeg", "ffmpeg"},
-                     {"ffprobe", "ffprobe"}};
+                     {"ffprobe", "ffprobe"}, {"smart", true},       {"online_metadata", false}};
 };
 inline string lower(string s) {
     for (auto &c : s)
@@ -208,6 +212,11 @@ inline Path destination(const Path &src, const Options &o, const json &tags) {
     string title = safe(!o.title.empty() ? o.title
                         : raw.empty()    ? src.parent_path().filename().u8string()
                                          : raw);
+    if (o.title.empty() && o.settings.at("online_metadata").get<bool>() &&
+        (cat == "movies" || cat == "tv" || cat == "anime" || cat == "k-drama")) {
+        lookup(title, year, cat == "movies");
+        title = safe(title);
+    }
     Path dir = o.library / fs::u8path(folder(cat));
     string name = stem;
     auto add = [&](string part) { dir /= fs::u8path(safe(part)); };

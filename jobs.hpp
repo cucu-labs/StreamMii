@@ -1,5 +1,6 @@
 #pragma once
 #include "media.hpp"
+#include "queue.hpp"
 #include <deque>
 #include <thread>
 
@@ -27,7 +28,8 @@ inline void ensure(const Path &dir) {
     ensure(dir.parent_path());
     if (linked(dir))
         throw runtime_error("Refusing junction or symbolic link: " + dir.u8string());
-    fs::create_directory(dir);
+    if (!fs::is_directory(dir))
+        fs::create_directory(dir);
 }
 struct Stage {
     Path path;
@@ -78,23 +80,19 @@ inline vector<Path> targets(Path base, const Path &src, const vector<Path> &side
                                                                    src.stem().u8string().size())));
     return paths;
 }
-inline wstring pathKey(Path p) {
-    auto key = p.native();
-    CharLowerBuffW(key.data(), (DWORD)key.size());
-    return key;
-}
 inline string job(const Path &src, const Options &o, set<wstring> &reserved, json &row,
-                  const Media &input, SubtitleIndex &subtitles) {
+                  const Media &input, SubtitleIndex &subtitles, EncoderSelection &selection) {
     bool music = audioExt.count(ext(src));
 
-    if (music ? !input.audio : input.video.is_null())
+    if (music ? input.audioTracks.empty() : input.video.is_null())
         throw runtime_error("No matching media stream");
     if (!music && !o.copyOnly) {
         string tr = input.video.value("color_transfer", "");
         if (tr == "smpte2084" || tr == "arib-std-b67")
             throw runtime_error("HDR input needs tone mapping first");
     }
-    auto side = music || o.settings.at("subtitles") == "none" ? vector<Path>{} : subtitles.find(src);
+    auto side =
+        music || o.settings.at("subtitles") == "none" ? vector<Path>{} : subtitles.find(src);
     auto base = destination(src, o, input.tags);
     auto sources = side;
     sources.insert(sources.begin(), src);
@@ -102,6 +100,14 @@ inline string job(const Path &src, const Options &o, set<wstring> &reserved, jso
                       {"destination", base.u8string()},
                       {"copy", o.copyOnly},
                       {"settings", o.settings}};
+    // 0.0.6 completion records already contain valid, verified outputs.
+    // Metadata changes are reflected in the destination. A forced re-encode
+    // must not reuse a record produced by copying compatible tracks.
+    auto &keySettings = signature["settings"];
+    keySettings.erase("online_metadata");
+    keySettings.erase("smart");
+    if (!o.copyOnly && !o.settings.at("smart").get<bool>())
+        keySettings["reencode"] = true;
     uint64_t id = 14695981039346656037ull;
     for (unsigned char c : signature.dump())
         id = (id ^ c) * 1099511628211ull;
@@ -132,6 +138,13 @@ inline string job(const Path &src, const Options &o, set<wstring> &reserved, jso
     for (auto &p : paths)
         reserved.insert(pathKey(p));
     row["output"] = paths.front().u8string();
+    StreamPlan plan;
+    if (!o.copyOnly) {
+        plan = planStreams(src, input, o);
+        row["plan"] = plan.describe();
+        if (!o.quiet)
+            cout << "Plan: " << plan.describe() << endl;
+    }
     if (o.preview)
         return "preview";
     Stage stage(base.parent_path());
@@ -144,17 +157,33 @@ inline string job(const Path &src, const Options &o, set<wstring> &reserved, jso
             throw runtime_error("Copy verification failed");
     }
     if (!o.copyOnly) {
-        string encoder = o.settings.at("encoder");
-        try {
-            convert(src, temp[0], side, input, o, encoder);
-        } catch (const exception &e) {
-            checkCancel();
-            if (music || encoder == "cpu" || o.settings.at("profile") != "h264")
-                throw;
-            cerr << e.what() << ". Retrying on CPU.\n";
-            fs::remove(temp[0]);
-            convert(src, temp[0], side, input, o, "cpu");
-            row["fallback"] = true;
+        string encoder = music || plan.video ? "cpu" : selection.select(o);
+        for (;;) {
+            try {
+                convert(src, temp[0], side, input, o, encoder, plan);
+                row["video"] = music                                 ? "none"
+                               : plan.video                          ? "copy"
+                               : o.settings.at("profile") == "mpeg4" ? "mpeg4"
+                                                                     : encoders.at(encoder);
+                row["audio_copy"] = plan.audio;
+                break;
+            } catch (const exception &e) {
+                checkCancel();
+                if (plan.copies()) {
+                    cerr << e.what() << ". Retrying without stream copy.\n";
+                    plan.video = false;
+                    fill(plan.audio.begin(), plan.audio.end(), false);
+                    if (!music)
+                        encoder = selection.select(o);
+                } else if (encoder != "cpu") {
+                    cerr << e.what() << ". Retrying on CPU.\n";
+                    encoder = "cpu";
+                    selection.useCPU();
+                } else
+                    throw;
+                fs::remove(temp[0]);
+                row["fallback"] = true;
+            }
         }
     }
     checkCancel();
@@ -190,19 +219,12 @@ struct InputProbe {
     Media media;
 };
 
-inline int batch(Options o) {
-    o.library = fs::absolute(o.library).lexically_normal();
-    o.state = o.state.empty() ? o.library / ".streammii" : fs::absolute(o.state).lexically_normal();
+inline int batch(Options o, vector<Path> *failures = nullptr) {
+    setRoots(o);
     if (!o.report.empty() && !o.preview && fs::exists(o.report))
         throw runtime_error("Report already exists");
-    map<wstring, Path> files;
     set<wstring> reserved;
-    for (auto &p : o.inputs) {
-        auto src = fs::absolute(p).lexically_normal();
-        if (!fs::exists(src) || linked(src) || within(src, o.library) || within(src, o.state))
-            throw runtime_error("Invalid input or inside library/state: " + src.u8string());
-        scan(src, o, files);
-    }
+    auto files = fileQueue(o);
     if (files.empty()) {
         cout << "No matching files.\n";
         return 0;
@@ -214,11 +236,12 @@ inline int batch(Options o) {
     const size_t window = o.preview ? previewWorkers() : 2;
     const auto policy = files.size() == 1 ? launch::deferred : launch::async;
     SubtitleIndex subtitles;
+    EncoderSelection selection;
     deque<future<InputProbe>> pending;
     auto nextFile = files.begin();
-    for (auto &entry : files) {
+    for (const auto &src : files) {
         while (nextFile != files.end() && pending.size() < window) {
-            auto file = nextFile++->second;
+            auto file = *nextFile++;
             pending.emplace_back(async(policy, [file, &o] {
                 checkCancel();
                 return InputProbe{stamp(file), probe(file, o)};
@@ -227,7 +250,6 @@ inline int batch(Options o) {
         auto current = move(pending.front());
         pending.pop_front();
         checkCancel();
-        auto &src = entry.second;
         json row = {{"source", src.u8string()}};
         if (!o.quiet)
             cout << "[" << rows.size() + 1 << "/" << files.size() << "] "
@@ -236,7 +258,7 @@ inline int batch(Options o) {
             auto input = current.get();
             if (linked(src) || input.before != stamp(src))
                 throw runtime_error("Input changed while waiting for processing");
-            auto status = job(src, o, reserved, row, input.media, subtitles);
+            auto status = job(src, o, reserved, row, input.media, subtitles, selection);
             row["status"] = status;
             if (status == "skipped")
                 ++skipped;
@@ -244,6 +266,8 @@ inline int batch(Options o) {
         } catch (const exception &e) {
             checkCancel();
             ++failed;
+            if (failures)
+                failures->push_back(src);
             row["status"] = "failed";
             row["error"] = e.what();
             cerr << src.u8string() << "  " << e.what() << "\n";

@@ -1,117 +1,50 @@
 #pragma once
-#include "library.hpp"
+#include "progress.hpp"
+#include "smart.hpp"
 #include <future>
-struct Media {
-    json video, tags;
-    vector<string> subs;
-    int audio = 0;
-    double duration = 0;
-};
-inline double readRatio(string value) {
-    double a = 0, b = 1;
-    char sep;
-    istringstream in(value);
-    in >> a;
-    if (in >> sep)
-        in >> b;
-    return b > 0 ? a / b : 0;
-}
-inline Media probe(const Path &file, const Options &o) {
-    Media info;
-    auto data = json::parse(
-        run(o.settings.at("ffprobe"),
-            {"-v", "error", "-show_streams", "-show_format", "-of", "json", file.u8string()},
-            o.settings.at("timeout")));
-    info.tags = data["format"]["tags"];
-    info.duration = readRatio(data["format"].value("duration", "0"));
-    for (auto &s : data["streams"]) {
-        auto kind = s.value("codec_type", "");
-        if (kind == "video" && info.video.is_null() &&
-            s["disposition"].value("attached_pic", 0) == 0)
-            info.video = s;
-        if (kind == "audio")
-            ++info.audio;
-        if (kind == "subtitle")
-            info.subs.push_back(s.value("codec_name", "unknown"));
-    }
-    return info;
-}
-inline int heightFor(const json &video, double &dar) {
-    double sar = readRatio(video.value("sample_aspect_ratio", "1"));
-    dar = (sar > 0 ? sar : 1) * video.at("width").get<int>() / video.at("height").get<int>();
-    if (!(dar > 0 && isfinite(dar)))
-        throw runtime_error("Invalid aspect ratio");
-    int rotation =
-        video.contains("tags") ? int(readRatio(video.at("tags").value("rotate", "0"))) : 0;
-    if (video.contains("side_data_list"))
-        for (auto &side : video.at("side_data_list"))
-            rotation = side.value("rotation", rotation);
-    if (abs(rotation) % 180 == 90)
-        dar = 1 / dar;
-    return dar >= 1.55 ? 360 : 480;
-}
-inline string filters(const json &v, double maxfps) {
-    double dar;
-    int h = heightFor(v, dar);
-    int w1 = max(2, 2 * int(round(min(640., dar * h) / 2))),
-        h1 = max(2, 2 * int(round(min(double(h), 640 / dar) / 2)));
-    string vf;
-    auto field = v.value("field_order", "unknown");
-    if (field != "unknown" && field != "progressive")
-        vf = "bwdif=mode=send_frame:deint=interlaced,";
-    vf += "scale=" + to_string(w1) + ":" + to_string(h1) +
-          ":flags=lanczos,setsar=1,pad=640:" + to_string(h) + ":(ow-iw)/2:(oh-ih)/2,format=yuv420p";
-    if (max(readRatio(v.value("avg_frame_rate", "0")), readRatio(v.value("r_frame_rate", "0"))) >
-        maxfps + 0.001)
-        vf += ",fps=" + to_string(maxfps);
-    return vf;
-}
+
 inline void convert(const Path &src, const Path &out, const vector<Path> &side, const Media &input,
-                    const Options &o, string encoder) {
+                    const Options &o, string encoder, const StreamPlan &plan) {
     auto &s = o.settings;
     bool music = ext(out) == ".mp3", avc = s.at("profile") == "h264";
     Args args = {"-v", "error", "-nostdin", "-n", "-xerror", "-i", src.u8string()};
     auto add = [&](Args a) { args.insert(args.end(), a.begin(), a.end()); };
     auto rate = [&](string key) { return to_string(s.at(key).get<int>()) + "k"; };
     int subCount = 0;
-    if (music)
-        add({"-map", "0:a:0", "-c:a", "libmp3lame", "-b:a", rate("mp3_bitrate"), "-ar", "44100",
-             "-ac", "2"});
-    else {
+    if (!o.quiet)
+        add({"-progress", "pipe:1", "-nostats"});
+    if (music) {
+        add({"-map", "0:a:0"});
+        if (plan.audio.at(0))
+            add({"-c:a", "copy"});
+        else
+            add({"-c:a", "libmp3lame", "-b:a", rate("mp3_bitrate"), "-ar", "44100", "-ac", "2"});
+    } else {
         for (auto &p : side)
             add({"-i", p.u8string()});
-        add({"-map",
-             "0:" + to_string(input.video.at("index").get<int>()),
-             "-map",
-             "0:a?",
-             "-map_metadata",
-             "0",
-             "-map_chapters",
-             "0",
-             "-vf",
-             filters(input.video, s.at("max_fps")),
-             "-c:v",
-             avc ? encoders.at(encoder) : "mpeg4",
-             "-bf",
-             "0",
-             "-g",
-             "60",
-             "-b:v",
-             rate("video_bitrate"),
-             "-c:a",
-             "aac",
-             "-ac",
-             "2",
-             "-ar",
-             "48000",
-             "-b:a",
-             rate("audio_bitrate")});
-        if (avc && encoder == "cpu")
-            add({"-preset", "medium", "-refs", "1"});
-        if (avc)
-            add({"-profile:v", encoder == "amd" ? "constrained_baseline" : "baseline", "-level:v",
-                 "3.0", "-maxrate", rate("video_bitrate"), "-bufsize",
-                 to_string(2 * s.at("video_bitrate").get<int>()) + "k"});
+        add({"-map", "0:" + to_string(input.video.at("index").get<int>()), "-map", "0:a?",
+             "-map_metadata", "0", "-map_chapters", "0"});
+        if (plan.video)
+            add({"-c:v", "copy"});
+        else {
+            add({"-vf", filters(input.video, s.at("max_fps")), "-c:v",
+                 avc ? encoders.at(encoder) : "mpeg4", "-bf", "0", "-g", "60", "-b:v",
+                 rate("video_bitrate")});
+            if (avc && encoder == "cpu")
+                add({"-preset", "medium", "-refs", "1"});
+            if (avc)
+                add({"-profile:v", encoder == "amd" ? "constrained_baseline" : "baseline",
+                     "-level:v", "3.0", "-maxrate", rate("video_bitrate"), "-bufsize",
+                     to_string(2 * s.at("video_bitrate").get<int>()) + "k"});
+        }
+        for (size_t i = 0; i < plan.audio.size(); ++i) {
+            string spec = ":a:" + to_string(i);
+            if (plan.audio[i])
+                add({"-c" + spec, "copy"});
+            else
+                add({"-c" + spec, "aac", "-ac" + spec, "2", "-ar" + spec, "48000", "-b" + spec,
+                     rate("audio_bitrate")});
+        }
         if (s.at("subtitles") == "keep") {
             static const set<string> textSubs = {"subrip", "ass", "ssa",      "webvtt", "mov_text",
                                                  "text",   "srt", "microdvd", "sami"};
@@ -136,7 +69,13 @@ inline void convert(const Path &src, const Path &out, const vector<Path> &side, 
         }
     }
     args.push_back(out.u8string());
-    run(s.at("ffmpeg"), args, s.at("timeout"));
+    Progress progress(input.duration);
+    run(s.at("ffmpeg"), args, s.at("timeout"), [&](const char *bytes, size_t n) {
+        if (!o.quiet)
+            progress.read(bytes, n);
+    });
+    if (!o.quiet)
+        cout << "Verifying " << out.filename().u8string() << "..." << endl;
     // The encoder has closed the staged file. Both checks are read-only.
     // Always join before publication, cleanup or a retry on another encoder.
     auto metadata = async(launch::async, [&] { return probe(out, o); });
@@ -145,8 +84,13 @@ inline void convert(const Path &src, const Path &out, const vector<Path> &side, 
          "-f", "null", "-"},
         s.at("timeout"));
     auto result = metadata.get();
-    if (result.audio != (music ? 1 : input.audio) || result.subs.size() != size_t(subCount))
+    if (result.audioTracks.size() != plan.audio.size() || result.subs.size() != size_t(subCount))
         throw runtime_error("Missing output tracks");
+    for (const auto &track : result.audioTracks)
+        if (track.value("codec_name", "") != (music ? "mp3" : "aac") ||
+            track.value("channels", 0) != 2 ||
+            track.value("sample_rate", "") != (music ? "44100" : "48000"))
+            throw runtime_error("Unexpected output audio format");
     if (!music) {
         auto &v = result.video;
         double dar;
