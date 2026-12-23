@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.6-cpp/StreamMii.exe?menu=4690569">Download StreamMii.exe</a></strong>
+  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.6-cpp/streammii.exe">Download streammii.exe</a></strong>
   &nbsp;·&nbsp; <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.6-cpp">Release notes</a>
   &nbsp;·&nbsp; <a href="#license">License</a>
 </p>
@@ -23,17 +23,17 @@ Videos are saved as **MKV** (H.264 + AAC) and music as **MP3**. Your originals s
 <summary><strong>Command line examples</strong></summary>
 
 ```powershell
-.\StreamMii.exe doctor --test-gpu
-.\StreamMii.exe run "D:\Incoming" -o "E:\Library" --dry-run
-.\StreamMii.exe run "D:\Incoming" -o "E:\Library" --encoder nvidia
-.\StreamMii.exe run --help
+.\streammii.exe doctor --test-gpu
+.\streammii.exe run "D:\Incoming" -o "E:\Library" --dry-run
+.\streammii.exe run "D:\Incoming" -o "E:\Library" --encoder nvidia
+.\streammii.exe run --help
 ```
 
 </details>
 
 ## How much faster is it?
 
-| Test | [0.0.5 (Python)](https://github.com/cucu-labs/StreamMii/tree/0.0.5) | [0.0.6 (release)](https://github.com/cucu-labs/StreamMii/tree/46905697bea765006869722262d89b88b4270b70) | 0.0.6 (this branch) |
+| Test | [0.0.5 (Python)](https://github.com/cucu-labs/StreamMii/tree/0.0.5) | [0.0.6 (previous)](https://github.com/cucu-labs/StreamMii/tree/46905697bea765006869722262d89b88b4270b70) | 0.0.6 (optimized) |
 | :--- | ---: | ---: | ---: |
 | Startup (`--version`) | 157.2 ms | 21.6 ms | 21.9 ms |
 | Preview 10 MKVs | 1.050 s | 0.290 s | **0.131 s** |
@@ -41,7 +41,7 @@ Videos are saved as **MKV** (H.264 + AAC) and music as **MP3**. Your originals s
 | Convert + verify (NVENC) | 1.406 s | 0.770 s | **0.700 s** |
 | Convert + verify 3 clips (libx264) | — | 2.638 s | **2.245 s** |
 
-Median of 5 runs after warm-up. Same 25-second clip (720p → 360p, 30 FPS), same FFmpeg settings. The download above is the release build.
+Median of 5 runs after warm-up. Same 25-second clip (720p → 360p, 30 FPS), same FFmpeg settings.
 
 **Test PC** · Ryzen 9 9950X3D · RTX 3090 · 64 GB DDR5-6000 CL30 1T · Samsung 9100 PRO NVMe
 
