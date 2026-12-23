@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.6-cpp/StreamMii.exe">Download StreamMii.exe</a></strong>
+  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.6-cpp/StreamMii.exe?menu=4690569">Download StreamMii.exe</a></strong>
   &nbsp;·&nbsp; <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.6-cpp">Release notes</a>
   &nbsp;·&nbsp; <a href="#license">License</a>
 </p>
