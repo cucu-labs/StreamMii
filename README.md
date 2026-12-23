@@ -1,7 +1,7 @@
-<h1 align="center">StreamMii</h1>
+<h1 align="center">StreamMii · WiiMC Media Converter</h1>
 
 <p align="center">
-  Convert and organize your movies, shows and music for WiiMC.<br>
+  Convert and sort movies, TV shows and music for WiiMC on the Nintendo Wii.<br>
   <strong>0.0.6</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+ (x64)
 </p>
 
@@ -11,13 +11,15 @@
   &nbsp;·&nbsp; <a href="#license">License</a>
 </p>
 
-## Getting started
+## How to convert videos for WiiMC
 
-1. Put `ffmpeg.exe` and `ffprobe.exe` next to the downloaded EXE or on your PATH.
+1. Put `ffmpeg.exe` and `ffprobe.exe` beside `streammii.exe` or on your PATH.
 2. Drag a folder onto the EXE and choose where to save your library.
 3. Pick a category or press Enter for **Auto**. Choose `1` to convert or `2` to preview.
 
-Videos are saved as **MKV** (H.264 + AAC) and music as **MP3**. Your originals stay where they are.
+StreamMii uses FFmpeg to convert MP4, MKV and AVI videos to **MKV** (H.264 + AAC) with matching subtitles. Music files become **MP3s**. Your originals stay where they are.
+
+For GPU encoding, open **Settings → Encoder** and pick NVIDIA NVENC, AMD AMF or Intel QSV.
 
 <details>
 <summary><strong>Command line examples</strong></summary>
