@@ -2,12 +2,12 @@
 
 <p align="center">
   Convert and sort movies, TV shows and music for WiiMC on the Nintendo Wii.<br>
-  <strong>0.0.7 preview</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+ (x64)
+  <strong>0.0.7</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+ (x64)
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.6-cpp/streammii.exe">Download stable 0.0.6</a></strong>
-  &nbsp;·&nbsp; <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.6-cpp">Release notes</a>
+  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.7-cpp/streammii.exe">Download streammii.exe</a></strong>
+  &nbsp;·&nbsp; <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.7-cpp">Release notes</a>
   &nbsp;·&nbsp; <a href="#license">License</a>
 </p>
 
@@ -46,25 +46,34 @@ New installs default to `Incoming` and `Library` under Videos\StreamMii. Keep th
 
 </details>
 
-## 0.0.6 benchmarks
+## How much faster is smart conversion?
 
-| Test | [0.0.5 (Python)](https://github.com/cucu-labs/StreamMii/tree/0.0.5) | [0.0.6 (previous)](https://github.com/cucu-labs/StreamMii/tree/46905697bea765006869722262d89b88b4270b70) | 0.0.6 (optimized) |
-| :--- | ---: | ---: | ---: |
-| Startup (`--version`) | 157.2 ms | 21.6 ms | 21.9 ms |
-| Preview 10 MKVs | 1.050 s | 0.290 s | **0.131 s** |
-| Convert + verify (libx264) | 1.532 s | 0.874 s | **0.802 s** |
-| Convert + verify (NVENC) | 1.406 s | 0.770 s | **0.700 s** |
-| Convert + verify 3 clips (libx264) | — | 2.638 s | **2.245 s** |
+| Test | [0.0.6](https://github.com/cucu-labs/StreamMii/tree/0.0.6) | 0.0.7 |
+| :--- | ---: | ---: |
+| Startup (`--version`) | 22.0 ms | 59.2 ms |
+| Preview 10 MKVs | 137.8 ms | 141.9 ms |
+| Convert + verify (libx264) | 0.850 s | 0.847 s |
+| Convert + verify (NVENC) | 0.716 s | 0.728 s |
+| 3 clips (libx264) | 2.359 s | 2.332 s |
 
-Median of 5 runs after warm-up. Same 25-second clip (720p → 360p, 30 FPS), same FFmpeg settings.
+The 720p source needed a full encode in both versions. Here's what happens when the video already fits WiiMC.
+
+| 360p input | 0.0.6 | 0.0.7 full | 0.0.7 smart | Speedup vs full |
+| :--- | ---: | ---: | ---: | ---: |
+| H.264 + AAC (copy both) | 714 ms | 725 ms | 395 ms | **1.84×** |
+| H.264 + FLAC (encode audio only) | 723 ms | 716 ms | 618 ms | **1.16×** |
+
+Median of 5 runs after warm-up, including verification. Same 25-second clip at 30 FPS, FFmpeg 9.0.1, H.264 at 1000 kbps and stereo AAC at 128 kbps. Smart conversion was compared with `--reencode` on CPU.
 
 **Test PC** · Ryzen 9 9950X3D · RTX 3090 · 64 GB DDR5-6000 CL30 1T · Samsung 9100 PRO NVMe
 
 ## Compiling on Windows
 
-Install Visual Studio with **Desktop development with C++** and **C++ CMake tools for Windows**. Open Developer PowerShell for Visual Studio in the source folder.
+Install Visual Studio with **Desktop development with C++** and **C++ CMake tools for Windows**. Open Developer PowerShell for Visual Studio.
 
 ```powershell
+git clone --branch 0.0.7 --single-branch https://github.com/cucu-labs/StreamMii.git
+cd StreamMii
 cmake -S . -B build -A x64
 cmake --build build --config Release
 .\build\Release\StreamMii.exe --version
