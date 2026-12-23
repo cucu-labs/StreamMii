@@ -19,28 +19,29 @@ Windows 7 or newer, 64-bit. Make sure your build of FFmpeg runs on your version 
 
 ## How much faster is it?
 
-I was curious how much of a difference rewriting this in C++ would actually make since FFmpeg still does the encoding, so I ran both versions on my PC.
+I ran the Python and C++ versions on my Samsung 9100 PRO with the CPU back at stock settings (Eco Mode off) and the 3090 back at its default 350 W power limit. I tried both CPU and GPU encoding this time.
 
 | What I timed | [0.0.5](https://github.com/cucu-labs/StreamMii/tree/0.0.5) (Python) | 0.0.6-cpp | Speedup |
 | --- | ---: | ---: | ---: |
-| Opening StreamMii with `--version` | 162 ms | 14 ms | 11.65x |
-| Previewing a folder with 10 MKVs | 1.073 s | 0.296 s | 3.63x |
-| Converting and checking one 25 second video | 2.131 s | 0.901 s | 2.36x |
+| Opening StreamMii with `--version` | 153.9 ms | 17.9 ms | 8.61x |
+| Previewing a folder with 10 MKVs | 1.058 s | 0.286 s | 3.70x |
+| Converting and checking a 25 second clip on the CPU (libx264) | 1.541 s | 0.890 s | 1.73x |
+| Same clip on the RTX 3090 (NVENC) | 1.404 s | 0.772 s | 1.82x |
 
 My specs:
 
 - AMD Ryzen 9 9950X3D (16 cores, 32 threads)
 - Gigabyte X870E AORUS MASTER
-- 64 GB Kingston DDR5-6000 (2 x 32 GB)
+- 64 GB Kingston DDR5-6000 (2 x 32 GB, `KF560C30-32`), CL30-36-36-80, tRC 116
 - NVIDIA GeForce RTX 3090
-- Seagate BarraCuda 4 TB **ST4000DM004** (ST4000DM004-2CV104), 5400 RPM SATA HDD, **[SMR](https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/barracuda-3-5/3-5-barracudaDS2131-3-US2501-en_US.pdf#page=2)** (shingled magnetic recording). Both the source files and the output were on this drive.
+- Samsung 9100 PRO 2 TB NVMe SSD. Both versions of StreamMii, the input files and the output libraries were on this drive.
 - Windows 11 Pro 26H2 x64, build 26300.9457
 
-I used Python 3.14.10 for 0.0.5 and FFmpeg 9.0.1 for both. One warm-up, then the median of 5 runs per version, alternating which one ran first. Each conversion started with an empty library.
+I used Python 3.14.10 for 0.0.5 and FFmpeg 9.0.1 for both. I ran each test once to warm up, then took the median of 5 runs per version, alternating which one went first. Each conversion started with an empty library.
 
-The test video was a 1280x720, 30 FPS test pattern with audio. I used 10 filenames pointing to the same clip for the preview. Both versions encoded all 750 frames at 640x360 using libx264 on the CPU, medium preset, 1000 kbps and 128 kbps AAC. The 3090 sat this one out.
+The test clip was a 1280x720, 30 FPS test pattern with audio. I used 10 filenames pointing to the same clip for the preview. For the conversions I used the default 1000 kbps H.264 and 128 kbps AAC settings. I checked the encoder tags on every output to make sure the NVENC runs actually used the 3090. All the files came out at 640x360 with 750 frames.
 
-The timer starts when you launch the program and stops when it exits. 0.0.6 can check up to four files at a time in preview. For a two hour movie you'll spend most of that time in FFmpeg anyway, so don't expect it to finish in half the time.
+These times include everything from launching StreamMii to closing it, including checking the converted file. If you're converting a two hour movie, most of that time goes into FFmpeg. For folder previews, 0.0.6 can check four files at a time.
 
 ## Categories
 
