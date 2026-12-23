@@ -65,70 +65,8 @@ void config(Options &o, json data) {
         o.settings[item.key()] = item.value();
     }
 }
-int menu(Options o) {
-    auto prefs = appDir / "StreamMii.json";
-    json data = json::object();
-    if (fs::exists(prefs)) {
-        data = json::parse(ifstream(prefs));
-        config(o, data.at("settings"));
-    }
-    cout << "StreamMii 0.0.6\n\n";
-    bool dropped = !o.inputs.empty();
-    if (!dropped)
-        o.inputs.push_back(
-            fs::u8path(ask("Input", data.value("input", (appDir / "Incoming").u8string()))));
-    else
-        cout << o.inputs.size() << " dropped item(s)\n";
-    o.library = fs::u8path(ask("Library", data.value("library", (appDir / "Library").u8string())));
-    for (size_t i = 0; i < categories.size(); ++i)
-        cout << i + 1 << ". " << categories[i].second << "\n";
-    o.category = categories[number(ask("Category", "1"), 1, (int)categories.size()) - 1].first;
-    if (o.category == "sports")
-        o.sport = ask("Sport");
-    if (o.category == "adult") {
-        o.mode = ask("Mode (solo/group/jav/hentai/lgbt-solo/lgbt-group)");
-        if (o.mode != "jav" && o.mode != "hentai")
-            o.people = ask("Creator(s)");
-    }
-    cout << "1. Convert\n2. Preview conversion\n3. Copy originals\n4. Preview copy\n5. Settings\n";
-    int action = number(ask("Action", "2"), 1, 5);
-    if (action == 5) {
-        cout
-            << "Encoder: cpu / nvidia / intel / amd\nVideo: h264 / mpeg4\nSubtitles: keep / none\n";
-        for (string k : {"encoder", "profile", "subtitles"})
-            o.settings[k] = ask(k, o.settings[k].get<string>());
-        for (string k : {"video_bitrate", "audio_bitrate", "mp3_bitrate", "max_fps"})
-            o.settings[k] = json::parse(ask(k, o.settings[k].dump()));
-        validate(o);
-        writeReport(prefs,
-                    {{"input", o.inputs.front().u8string()},
-                     {"library", o.library.u8string()},
-                     {"settings", o.settings}},
-                    true);
-        cout << "Settings saved.\n";
-        return 0;
-    }
-    o.preview = action % 2 == 0;
-    o.copyOnly = action > 2;
-    if (lower(ask("Override title, year or season? (y/n)", "n")) == "y") {
-        o.title = ask("Title");
-        o.year = ask("Year");
-        o.season = ask("Season");
-    }
-    validate(o);
-    if (!o.preview && !dropped) {
-        try {
-            writeReport(prefs,
-                        {{"input", o.inputs.front().u8string()},
-                         {"library", o.library.u8string()},
-                         {"settings", o.settings}},
-                        true);
-        } catch (const exception &e) {
-            cerr << "Could not remember folders: " << e.what() << "\n";
-        }
-    }
-    return batch(o);
-}
+#include "menu.hpp"
+
 void help() {
     cout << R"(StreamMii 0.0.6
 StreamMii doctor [--test-gpu] [--config FILE]
@@ -248,12 +186,13 @@ int wmain(int argc, wchar_t **argv) {
         }
     } catch (const exception &e) {
         cerr << e.what() << "\n";
-    }
-    if (interactive && !cancelled && _isatty(_fileno(stdin)))
-        try {
-            ask("Press Enter to close");
-        } catch (...) {
+        if (interactive && !cancelled && _isatty(_fileno(stdin))) {
+            try {
+                ask("Press Enter to close");
+            } catch (...) {
+            }
         }
+    }
     if (old)
         SetConsoleOutputCP(old);
     return cancelled ? 130 : result;
