@@ -1,5 +1,6 @@
 #pragma once
 #include "library.hpp"
+#include <future>
 struct Media {
     json video, tags;
     vector<string> subs;
@@ -136,7 +137,14 @@ inline void convert(const Path &src, const Path &out, const vector<Path> &side, 
     }
     args.push_back(out.u8string());
     run(s.at("ffmpeg"), args, s.at("timeout"));
-    auto result = probe(out, o);
+    // The encoder has closed the staged file. Both checks are read-only.
+    // Always join before publication, cleanup or a retry on another encoder.
+    auto metadata = async(launch::async, [&] { return probe(out, o); });
+    run(s.at("ffmpeg"),
+        {"-v", "error", "-nostdin", "-xerror", "-i", out.u8string(), "-map", "0:v?", "-map", "0:a?",
+         "-f", "null", "-"},
+        s.at("timeout"));
+    auto result = metadata.get();
     if (result.audio != (music ? 1 : input.audio) || result.subs.size() != size_t(subCount))
         throw runtime_error("Missing output tracks");
     if (!music) {
@@ -154,10 +162,6 @@ inline void convert(const Path &src, const Path &out, const vector<Path> &side, 
     }
     if (input.duration > 0 && result.duration + max(2., input.duration * .01) < input.duration)
         throw runtime_error("Output is shorter than expected");
-    run(s.at("ffmpeg"),
-        {"-v", "error", "-nostdin", "-xerror", "-i", out.u8string(), "-map", "0:v?", "-map", "0:a?",
-         "-f", "null", "-"},
-        s.at("timeout"));
 }
 inline int doctor(const Options &o, bool test) {
     for (string name : {"ffprobe", "ffmpeg"}) {

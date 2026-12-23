@@ -2,6 +2,7 @@
 #include <filesystem>
 #include <fstream>
 #include <iostream>
+#include <mutex>
 #include <json.hpp>
 #include <regex>
 #include <set>
@@ -81,9 +82,15 @@ inline string run(const string &tool, const Args &args, double timeout = 0) {
     wstring command = quoteArg(exe.native());
     for (auto &arg : args)
         command += L" " + quoteArg(fs::u8path(arg).native());
+    // A verbose FFprobe result can fill the default 4 KB pipe while we wait
+    // for the process. Keep the usual multi-track JSON in one buffer.
+    constexpr DWORD pipeSize = 64 * 1024;
+    // Do not pass another pending launch's inheritable writer to this child.
+    static mutex launchMutex;
+    unique_lock<mutex> launching(launchMutex);
     SECURITY_ATTRIBUTES sa{sizeof(sa), nullptr, TRUE};
     Handle reader, writer;
-    if (!CreatePipe(&reader.h, &writer.h, &sa, 0) ||
+    if (!CreatePipe(&reader.h, &writer.h, &sa, pipeSize) ||
         !SetHandleInformation(reader.h, HANDLE_FLAG_INHERIT, 0))
         throw runtime_error("Cannot create pipe");
     STARTUPINFOW si{};
@@ -99,6 +106,7 @@ inline string run(const string &tool, const Args &args, double timeout = 0) {
                             to_string(GetLastError()) + ")");
     Handle proc{pi.hProcess}, thread{pi.hThread};
     writer.close();
+    launching.unlock();
     auto start = GetTickCount64();
     string out;
     try {

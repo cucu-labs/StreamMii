@@ -33,14 +33,15 @@ Videos are saved as **MKV** (H.264 + AAC) and music as **MP3**. Your originals s
 
 ## How much faster is it?
 
-| Test | [0.0.5 · Python](https://github.com/cucu-labs/StreamMii/tree/0.0.5) | 0.0.6 · C++ | Speedup |
+| Test | [0.0.5 (Python)](https://github.com/cucu-labs/StreamMii/tree/0.0.5) | [0.0.6 (release)](https://github.com/cucu-labs/StreamMii/tree/46905697bea765006869722262d89b88b4270b70) | 0.0.6 (this branch) |
 | :--- | ---: | ---: | ---: |
-| Startup (`--version`) | 153.9 ms | 17.9 ms | **8.61×** |
-| Preview 10 MKVs | 1.058 s | 0.286 s | **3.70×** |
-| Convert + verify (libx264) | 1.541 s | 0.890 s | **1.73×** |
-| Convert + verify (NVENC) | 1.404 s | 0.772 s | **1.82×** |
+| Startup (`--version`) | 157.2 ms | 21.6 ms | 21.9 ms |
+| Preview 10 MKVs | 1.050 s | 0.290 s | **0.131 s** |
+| Convert + verify (libx264) | 1.532 s | 0.874 s | **0.802 s** |
+| Convert + verify (NVENC) | 1.406 s | 0.770 s | **0.700 s** |
+| Convert + verify 3 clips (libx264) | — | 2.638 s | **2.245 s** |
 
-Median of 5 runs after warm-up. Both conversions used the same 25-second clip (720p → 360p, 30 FPS).
+Median of 5 runs after warm-up. Same 25-second clip (720p → 360p, 30 FPS), same FFmpeg settings. The download above is the release build.
 
 **Test PC** · Ryzen 9 9950X3D · RTX 3090 · 64 GB DDR5-6000 CL30 1T · Samsung 9100 PRO NVMe
 

@@ -1,7 +1,7 @@
 #pragma once
 #include "media.hpp"
 #include <deque>
-#include <future>
+#include <thread>
 
 inline json stamp(const Path &p) {
     return {{"path", p.u8string()},
@@ -84,7 +84,7 @@ inline wstring pathKey(Path p) {
     return key;
 }
 inline string job(const Path &src, const Options &o, set<wstring> &reserved, json &row,
-                  const Media &input) {
+                  const Media &input, SubtitleIndex &subtitles) {
     bool music = audioExt.count(ext(src));
 
     if (music ? !input.audio : input.video.is_null())
@@ -94,7 +94,7 @@ inline string job(const Path &src, const Options &o, set<wstring> &reserved, jso
         if (tr == "smpte2084" || tr == "arib-std-b67")
             throw runtime_error("HDR input needs tone mapping first");
     }
-    auto side = music || o.settings.at("subtitles") == "none" ? vector<Path>{} : subtitles(src);
+    auto side = music || o.settings.at("subtitles") == "none" ? vector<Path>{} : subtitles.find(src);
     auto base = destination(src, o, input.tags);
     auto sources = side;
     sources.insert(sources.begin(), src);
@@ -174,6 +174,22 @@ inline string job(const Path &src, const Options &o, set<wstring> &reserved, jso
     }
     return o.copyOnly ? "copied" : "converted";
 }
+// Preview can use more workers on larger machines. Limit both the number
+// of external processes and the amount of work queued before cancellation.
+inline size_t previewWorkers() {
+    size_t workers = clamp(thread::hardware_concurrency() / 2, 1u, 12u);
+    MEMORYSTATUSEX memory{};
+    memory.dwLength = sizeof(memory);
+    if (GlobalMemoryStatusEx(&memory))
+        workers = min(workers, max<size_t>(1, memory.ullAvailPhys / (256ull << 20)));
+    return workers;
+}
+
+struct InputProbe {
+    json before;
+    Media media;
+};
+
 inline int batch(Options o) {
     o.library = fs::absolute(o.library).lexically_normal();
     o.state = o.state.empty() ? o.library / ".streammii" : fs::absolute(o.state).lexically_normal();
@@ -193,15 +209,20 @@ inline int batch(Options o) {
     }
     json rows = json::array();
     int failed = 0, skipped = 0;
-    // Probe ahead on long previews. Reserve names in scan order so that
-    // collisions are resolved exactly as they are during a conversion.
-    deque<future<Media>> pending;
+    // Only metadata reads run ahead. Conversion, collision handling and
+    // publication stay in input order. For real runs prefetch one file.
+    const size_t window = o.preview ? previewWorkers() : 2;
+    const auto policy = files.size() == 1 ? launch::deferred : launch::async;
+    SubtitleIndex subtitles;
+    deque<future<InputProbe>> pending;
     auto nextFile = files.begin();
     for (auto &entry : files) {
-        while (nextFile != files.end() && pending.size() < (o.preview ? 4u : 1u)) {
+        while (nextFile != files.end() && pending.size() < window) {
             auto file = nextFile++->second;
-            pending.emplace_back(async(o.preview ? launch::async : launch::deferred,
-                                       [file, &o] { return probe(file, o); }));
+            pending.emplace_back(async(policy, [file, &o] {
+                checkCancel();
+                return InputProbe{stamp(file), probe(file, o)};
+            }));
         }
         auto current = move(pending.front());
         pending.pop_front();
@@ -212,7 +233,10 @@ inline int batch(Options o) {
             cout << "[" << rows.size() + 1 << "/" << files.size() << "] "
                  << src.filename().u8string() << endl;
         try {
-            auto status = job(src, o, reserved, row, current.get());
+            auto input = current.get();
+            if (linked(src) || input.before != stamp(src))
+                throw runtime_error("Input changed while waiting for processing");
+            auto status = job(src, o, reserved, row, input.media, subtitles);
             row["status"] = status;
             if (status == "skipped")
                 ++skipped;

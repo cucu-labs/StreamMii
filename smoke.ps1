@@ -30,6 +30,32 @@ try {
     Invoke-Batch --organize-only --category home-videos
     $copy = Join-Path $library "Home Videos\Incoming\Show.S02E03-E04.mkv"
     if ((Get-FileHash $copy).Hash -ne (Get-FileHash $episode).Hash) { throw "Copy differs" }
+    # Different folders, a shared output name and similar subtitle prefixes.
+    # Probes may finish in any order, but the first input must keep the first name.
+    $source = Join-Path $root "Series"
+    $library = Join-Path $root "Sorted"
+    $other = Join-Path $source "Other"
+    New-Item $other -ItemType Directory -Force | Out-Null
+    Copy-Item $episode (Join-Path $source "A.mkv")
+    Copy-Item $episode (Join-Path $source "AB.mkv")
+    Copy-Item $episode (Join-Path $other "A.mkv")
+    Set-Content (Join-Path $source "a.en.srt") "first" -Encoding ASCII
+    Set-Content (Join-Path $source "AB.ro.srt") "second" -Encoding ASCII
+    Set-Content (Join-Path $other "A.en.srt") "third" -Encoding ASCII
+    $plan = Invoke-Batch --dry-run --organize-only --title Film
+    $actual = Invoke-Batch --organize-only --title Film
+    $planned = @($plan -match '^preview  ' -replace '^preview  ', '')
+    $copied = @($actual -match '^copied  ' -replace '^copied  ', '')
+    if ($planned.Count -ne 3 -or ($planned -join '|') -ne ($copied -join '|')) {
+        throw "Preview and copy order differ"
+    }
+    $folder = Join-Path $library "Movies\F\Film"
+    if ((Get-Content (Join-Path $folder "Film.en.srt")) -ne "first" -or
+        (Get-Content (Join-Path $folder "Film (2).ro.srt")) -ne "second" -or
+        (Get-Content (Join-Path $folder "Film (3).en.srt")) -ne "third" -or
+        @(Get-ChildItem $folder -Filter "*.srt").Count -ne 3) {
+        throw "Subtitles were mixed between files or folders"
+    }
     "Passed"
 } finally {
     Remove-Item -LiteralPath $root -Recurse -Force

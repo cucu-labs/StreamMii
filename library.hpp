@@ -103,16 +103,41 @@ inline void scan(Path p, const Options &o, map<wstring, Path> &files) {
         files.emplace(key, p);
     }
 }
-inline vector<Path> subtitles(Path p) {
-    vector<Path> result;
-    auto prefix = lower(p.stem().u8string()) + ".";
-    for (auto &file : fs::directory_iterator(p.parent_path()))
-        if (!linked(file.path()) && file.is_regular_file() && subExt.count(ext(file.path())) &&
-            lower(file.path().filename().u8string()).find(prefix) == 0)
-            result.push_back(file.path());
-    sort(result.begin(), result.end());
-    return result;
-}
+// Keep only the most recent folder. Files arrive in path order, and most
+// directories contain many more video files than subtitle files.
+class SubtitleIndex {
+    Path directory;
+    fs::file_time_type modified{};
+    multimap<string, Path> names;
+
+  public:
+    vector<Path> find(const Path &source) {
+        auto parent = source.parent_path();
+        auto time = fs::last_write_time(parent);
+        if (parent != directory || time != modified) {
+            multimap<string, Path> next;
+            for (const auto &entry : fs::directory_iterator(parent)) {
+                checkCancel();
+                const auto &p = entry.path();
+                if (subExt.count(ext(p)))
+                    next.emplace(lower(p.filename().u8string()), p);
+            }
+            names.swap(next);
+            directory = parent;
+            modified = time;
+        }
+        vector<Path> result;
+        auto prefix = lower(source.stem().u8string()) + ".";
+        for (auto it = names.lower_bound(prefix);
+             it != names.end() && it->first.compare(0, prefix.size(), prefix) == 0; ++it) {
+            const auto &file = it->second;
+            if (!linked(file) && fs::is_regular_file(file))
+                result.push_back(file);
+        }
+        sort(result.begin(), result.end());
+        return result;
+    }
+};
 inline string sportGroup(string sport) {
     static const map<string, string> groups = {
         {"Team Sports", "football|basketball|volleyball|rugby|baseball|softball|handball"},
@@ -128,7 +153,7 @@ inline string sportGroup(string sport) {
             return g.first;
     return "Other";
 }
-inline Path destination(Path src, const Options &o, json tags) {
+inline Path destination(const Path &src, const Options &o, const json &tags) {
     string stem = src.stem().u8string(), cat = o.category, year = o.year, season = o.season,
            episodes;
     bool audio = audioExt.count(ext(src));
@@ -166,9 +191,12 @@ inline Path destination(Path src, const Options &o, json tags) {
     }
     if (cat == "auto")
         cat = audio ? "audio" : episodes.empty() ? "movies" : "tv";
-    raw = regex_replace(raw, regex(R"(\[[^\]]*\])"), " ");
-    raw = regex_replace(raw, regex(R"([._\s]+)"), " ");
-    if (regex_search(raw, m, regex(R"(\b((?:19|20)\d{2})\b)")) &&
+    static const regex bracketed(R"(\[[^\]]*\])");
+    static const regex separators(R"([._\s]+)");
+    static const regex yearPattern(R"(\b((?:19|20)\d{2})\b)");
+    raw = regex_replace(raw, bracketed, " ");
+    raw = regex_replace(raw, separators, " ");
+    if (regex_search(raw, m, yearPattern) &&
         m.prefix().str().find_first_not_of(" (") != string::npos) {
         if (year.empty())
             year = m[1];
@@ -199,7 +227,8 @@ inline Path destination(Path src, const Options &o, json tags) {
         add(artist);
         add(first({"album"}, src.parent_path().filename().u8string()));
         name = o.title.empty() ? first({"title"}, stem) : title;
-        if (regex_search(tag["track"], m, regex(R"(^\d{1,6})")))
+        static const regex trackNumber(R"(^\d{1,6})");
+        if (regex_search(tag["track"], m, trackNumber))
             name = two(stoi(m[0])) + " - " + name;
     } else if (cat == "movies") {
         name = title + (year.empty() ? "" : " (" + year + ")");
