@@ -47,6 +47,20 @@ Median of 5 runs after warm-up. Same 25-second clip (720p → 360p, 30 FPS), sam
 
 **Test PC** · Ryzen 9 9950X3D · RTX 3090 · 64 GB DDR5-6000 CL30 1T · Samsung 9100 PRO NVMe
 
+## Compiling on Windows
+
+Install Git and Visual Studio with **Desktop development with C++** and **C++ CMake tools for Windows**. Open Developer PowerShell for Visual Studio and run
+
+```powershell
+git clone --branch 0.0.6 --single-branch https://github.com/cucu-labs/StreamMii.git
+cd StreamMii
+cmake -S . -B build -A x64
+cmake --build build --config Release
+.\build\Release\StreamMii.exe --version
+```
+
+CMake 3.20+ downloads nlohmann/json on the first build. You'll find `StreamMii.exe` in `build\Release`. FFmpeg and FFprobe are only needed at runtime.
+
 ## License
 
 **[MIT + NO CLAUDE (MITNC-1.0)](LICENSE)** by [The Shop](https://github.com/the-shop/mitnc).
