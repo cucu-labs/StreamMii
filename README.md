@@ -33,7 +33,7 @@ My specs:
 - Gigabyte X870E AORUS MASTER
 - 64 GB Kingston DDR5-6000 (2 x 32 GB)
 - NVIDIA GeForce RTX 3090
-- 4 TB SATA HDD (ST4000DM004-2CV104), used for the input and output
+- Seagate BarraCuda 4 TB **ST4000DM004** (ST4000DM004-2CV104), 5400 RPM SATA HDD, **[SMR](https://www.seagate.com/content/dam/seagate/en/content-fragments/products/datasheets/barracuda-3-5/3-5-barracudaDS2131-3-US2501-en_US.pdf#page=2)** (shingled magnetic recording). Both the source files and the output were on this drive.
 - Windows 11 Pro 26H2 x64, build 26300.9457
 
 I used Python 3.14.10 for 0.0.5 and FFmpeg 9.0.1 for both. One warm-up, then the median of 5 runs per version, alternating which one ran first. Each conversion started with an empty library.
