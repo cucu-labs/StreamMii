@@ -6,7 +6,7 @@
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.6-cpp/StreamMii-0.0.6-menu.exe">Download StreamMii.exe</a></strong>
+  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.6-cpp/StreamMii.exe">Download StreamMii.exe</a></strong>
   &nbsp;·&nbsp; <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.6-cpp">Release notes</a>
   &nbsp;·&nbsp; <a href="#license">License</a>
 </p>
@@ -23,10 +23,10 @@ Videos are saved as **MKV** (H.264 + AAC) and music as **MP3**. Your originals s
 <summary><strong>Command line examples</strong></summary>
 
 ```powershell
-.\StreamMii-0.0.6-menu.exe doctor --test-gpu
-.\StreamMii-0.0.6-menu.exe run "D:\Incoming" -o "E:\Library" --dry-run
-.\StreamMii-0.0.6-menu.exe run "D:\Incoming" -o "E:\Library" --encoder nvidia
-.\StreamMii-0.0.6-menu.exe run --help
+.\StreamMii.exe doctor --test-gpu
+.\StreamMii.exe run "D:\Incoming" -o "E:\Library" --dry-run
+.\StreamMii.exe run "D:\Incoming" -o "E:\Library" --encoder nvidia
+.\StreamMii.exe run --help
 ```
 
 </details>
