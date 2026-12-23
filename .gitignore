@@ -1,0 +1,7 @@
+/build/
+/Incoming/
+/Library/
+/StreamMii.json
+*.exe
+*.obj
+.vs/
