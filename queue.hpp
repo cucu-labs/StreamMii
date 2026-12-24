@@ -8,6 +8,8 @@ inline wstring pathKey(const Path &p) {
 }
 
 inline void setRoots(Options &o) {
+    if (o.inspect && o.library.empty())
+        return;
     o.library = fs::absolute(o.library).lexically_normal();
     o.state = o.state.empty() ? o.library / ".streammii" : fs::absolute(o.state).lexically_normal();
 }

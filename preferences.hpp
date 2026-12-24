@@ -2,12 +2,7 @@
 #include "jobs.hpp"
 
 inline Path settingsPath() {
-    // Use the per-user roaming folder, including redirected Windows profiles.
-    wchar_t buffer[32768];
-    DWORD size = GetEnvironmentVariableW(L"APPDATA", buffer, 32768);
-    if (!size || size >= 32768 || !Path(buffer).is_absolute())
-        throw runtime_error("Cannot locate your AppData folder. Check APPDATA.");
-    return Path(buffer) / "StreamMii" / "StreamMii.json";
+    return userDirectory(true) / "StreamMii.json";
 }
 
 inline Path mediaRoot() {
@@ -25,16 +20,25 @@ inline void savePreferences(const Options &o, bool replace = true) {
     auto library = fs::absolute(o.library).lexically_normal();
     if (within(input, library))
         throw runtime_error("Choose a library separate from the input.");
-    writeReport(
-        settingsPath(),
-        {{"input", input.u8string()}, {"library", library.u8string()}, {"settings", o.settings}},
-        replace);
+    // Keep the 0.0.7 settings object readable when switching back to stable.
+    auto settings = o.settings;
+    json extras;
+    for (string key : {"jobs", "hwaccel", "check_updates"}) {
+        extras[key] = settings.at(key);
+        settings.erase(key);
+    }
+    writeReport(settingsPath(),
+                {{"input", input.u8string()},
+                 {"library", library.u8string()},
+                 {"settings", settings},
+                 {"extras", extras}},
+                replace);
 }
 
 // Only the menu reads preferences. CLI runs use flags and --config as before.
 inline bool loadPreferences(Options &o) {
     const auto prefs = settingsPath();
-    const bool migrate = !fs::exists(prefs);
+    const bool migrate = !portable && !fs::exists(prefs);
     const auto source = migrate ? appDir / "StreamMii.json" : prefs;
     if (!fs::exists(source)) {
         auto base = mediaRoot();
@@ -46,6 +50,8 @@ inline bool loadPreferences(Options &o) {
     try {
         auto data = json::parse(ifstream(source));
         config(o, data.at("settings"));
+        if (data.contains("extras"))
+            config(o, data.at("extras"));
         validate(o);
         auto folder = [&](const char *key, const char *fallback) {
             if (!data.contains(key))

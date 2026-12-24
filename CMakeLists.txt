@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(StreamMii VERSION 0.0.7 LANGUAGES CXX)
+project(StreamMii VERSION 0.0.8 LANGUAGES CXX)
 if(NOT WIN32)
   message(FATAL_ERROR "StreamMii needs Windows")
 endif()
@@ -18,7 +18,10 @@ if(MSVC)
   endif()
   set_property(TARGET StreamMii PROPERTY MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
   target_compile_options(StreamMii PRIVATE /utf-8 /W4)
-  target_link_options(StreamMii PRIVATE /SUBSYSTEM:CONSOLE,6.01)
+  # Loading optional networking and folder APIs dominates short CLI commands.
+  target_link_libraries(StreamMii PRIVATE delayimp)
+  target_link_options(StreamMii PRIVATE /SUBSYSTEM:CONSOLE,6.01
+    /DELAYLOAD:winhttp.dll /DELAYLOAD:shell32.dll /DELAYLOAD:ole32.dll)
 elseif(MINGW)
   target_link_options(StreamMii PRIVATE -municode -static)
 endif()

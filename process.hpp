@@ -29,6 +29,21 @@ inline void checkCancel() {
         throw runtime_error("Cancelled");
 }
 inline Path appDir;
+inline bool portable = false;
+inline Path userDirectory(bool roaming = false) {
+    if (portable)
+        return appDir / "Portable";
+    wchar_t buffer[32768];
+    DWORD size = GetEnvironmentVariableW(roaming ? L"APPDATA" : L"LOCALAPPDATA", buffer, 32768);
+    if (!size || size >= 32768 || !Path(buffer).is_absolute())
+        throw runtime_error("Cannot locate AppData. Try --portable.");
+    return Path(buffer) / "StreamMii";
+}
+inline mutex consoleMutex;
+inline void logLine(const string &line) {
+    lock_guard<mutex> lock(consoleMutex);
+    cout << line << endl;
+}
 inline Path executable(string name) {
     Path p = fs::u8path(name);
     if (p.has_parent_path())

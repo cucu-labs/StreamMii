@@ -24,21 +24,15 @@ inline string urlEncode(const string &text) {
     }
     return encoded;
 }
-inline json omdbRequest(const string &query) {
-    char key[256];
-    DWORD len = GetEnvironmentVariableA("STREAMMII_OMDB_API_KEY", key, sizeof key);
-    if (!len || len >= sizeof key)
-        throw runtime_error("Set STREAMMII_OMDB_API_KEY to enable lookups");
+inline json getJson(const wchar_t *server, const string &url) {
     HttpHandle session{
-        WinHttpOpen(L"StreamMii/0.0.7", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0)};
+        WinHttpOpen(L"StreamMii/0.0.8", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0)};
     if (!session.value)
-        throw runtime_error("OMDb unavailable");
+        throw runtime_error("Network unavailable");
     WinHttpSetTimeouts(session.value, 4000, 5000, 5000, 6000);
-    HttpHandle host{
-        WinHttpConnect(session.value, L"www.omdbapi.com", INTERNET_DEFAULT_HTTPS_PORT, 0)};
+    HttpHandle host{WinHttpConnect(session.value, server, INTERNET_DEFAULT_HTTPS_PORT, 0)};
     if (!host.value)
-        throw runtime_error("OMDb unavailable");
-    string url = "/?" + query + "&apikey=" + urlEncode(key);
+        throw runtime_error("Network unavailable");
     wstring path(url.begin(), url.end());
     HttpHandle request{WinHttpOpenRequest(host.value, L"GET", path.c_str(), nullptr, nullptr,
                                           nullptr,
@@ -49,19 +43,51 @@ inline json omdbRequest(const string &query) {
                           sizeof disabled) ||
         !WinHttpSendRequest(request.value, nullptr, 0, nullptr, 0, 0, 0) ||
         !WinHttpReceiveResponse(request.value, nullptr))
-        throw runtime_error("OMDb connection failed");
+        throw runtime_error("Connection failed");
+    DWORD status = 0, size = sizeof(status);
+    if (!WinHttpQueryHeaders(request.value, WINHTTP_QUERY_STATUS_CODE | WINHTTP_QUERY_FLAG_NUMBER,
+                             nullptr, &status, &size, nullptr) ||
+        status != 200)
+        throw runtime_error("HTTP status " + to_string(status));
     string body;
     char buffer[4096];
     DWORD n;
     for (;;) {
         checkCancel();
         if (!WinHttpReadData(request.value, buffer, sizeof buffer, &n) || body.size() + n > 1048576)
-            throw runtime_error("Invalid OMDb response");
+            throw runtime_error("Invalid server response");
         if (!n)
             break;
         body.append(buffer, n);
     }
     return json::parse(body, nullptr, false);
+}
+
+inline void checkUpdates(bool manual) {
+    try {
+        auto release = getJson(L"api.github.com", "/repos/cucu-labs/StreamMii/releases/latest");
+        const auto tag = release.at("tag_name").get<string>();
+        smatch m;
+        if (!regex_match(tag, m, regex(R"(v?(\d+)\.(\d+)\.(\d+)(-cpp)?)")))
+            throw runtime_error("Unexpected release tag");
+        if (vector<int>{stoi(m[1]), stoi(m[2]), stoi(m[3])} > vector<int>{0, 0, 8})
+            cout << "StreamMii " << tag
+                 << " available at https://github.com/cucu-labs/StreamMii/releases/latest\n";
+        else if (manual)
+            cout << "No newer release. Latest on GitHub: " << tag << "\n";
+    } catch (const exception &e) {
+        checkCancel();
+        if (manual)
+            throw;
+        cerr << "Could not check for updates: " << e.what() << "\n";
+    }
+}
+inline json omdbRequest(const string &query) {
+    char key[256];
+    DWORD len = GetEnvironmentVariableA("STREAMMII_OMDB_API_KEY", key, sizeof key);
+    if (!len || len >= sizeof key)
+        throw runtime_error("Set STREAMMII_OMDB_API_KEY to enable lookups");
+    return getJson(L"www.omdbapi.com", "/?" + query + "&apikey=" + urlEncode(key));
 }
 inline void lookup(string &title, string &year, bool movie) {
     static map<string, json> cache;

@@ -2,17 +2,34 @@
 #include "progress.hpp"
 #include "smart.hpp"
 #include <future>
+#include <thread>
 
-inline void convert(const Path &src, const Path &out, const vector<Path> &side, const Media &input,
-                    const Options &o, string encoder, const StreamPlan &plan) {
+// Leave scaling, filters and encoding unchanged when decoding on the GPU.
+inline string decoderFor(const Media &media, const string &encoder, const Options &o) {
+    auto mode = o.settings.at("hwaccel").get<string>();
+    if (mode == "off")
+        return "";
+    if (mode != "auto")
+        return mode;
+    const auto &v = media.video;
+    static const set<string> codecs{"h264", "hevc", "av1", "vp9"};
+    if (encoder == "cpu" || v.value("width", 0) < 1920 || !codecs.count(v.value("codec_name", "")))
+        return "";
+    return encoder == "nvidia" ? "cuda" : "d3d11va";
+}
+
+inline uint64_t convert(const Path &src, const Path &out, const vector<Path> &side,
+                        const Media &input, const Options &o, string encoder,
+                        const StreamPlan &plan, const string &decoder) {
     auto &s = o.settings;
     bool music = ext(out) == ".mp3", avc = s.at("profile") == "h264";
-    Args args = {"-v", "error", "-nostdin", "-n", "-xerror", "-i", src.u8string()};
+    Args args = {"-v", "error", "-nostdin", "-n", "-xerror"};
     auto add = [&](Args a) { args.insert(args.end(), a.begin(), a.end()); };
     auto rate = [&](string key) { return to_string(s.at(key).get<int>()) + "k"; };
     int subCount = 0;
-    if (!o.quiet)
-        add({"-progress", "pipe:1", "-nostats"});
+    if (!decoder.empty())
+        add({"-hwaccel", decoder});
+    add({"-i", src.u8string(), "-progress", "pipe:1", "-nostats"});
     if (music) {
         add({"-map", "0:a:0"});
         if (plan.audio.at(0))
@@ -69,20 +86,25 @@ inline void convert(const Path &src, const Path &out, const vector<Path> &side, 
         }
     }
     args.push_back(out.u8string());
-    Progress progress(input.duration);
-    run(s.at("ffmpeg"), args, s.at("timeout"), [&](const char *bytes, size_t n) {
-        if (!o.quiet)
-            progress.read(bytes, n);
-    });
+    Progress progress(input.duration, s.at("jobs") == 1 ? "" : src.filename().u8string(), o.quiet);
+    run(s.at("ffmpeg"), args, s.at("timeout"),
+        [&](const char *bytes, size_t n) { progress.read(bytes, n); });
     if (!o.quiet)
-        cout << "Verifying " << out.filename().u8string() << "..." << endl;
+        logLine("Verifying " + out.filename().u8string() + "...");
     // The encoder has closed the staged file. Both checks are read-only.
     // Always join before publication, cleanup or a retry on another encoder.
-    auto metadata = async(launch::async, [&] { return probe(out, o); });
-    run(s.at("ffmpeg"),
-        {"-v", "error", "-nostdin", "-xerror", "-i", out.u8string(), "-map", "0:v?", "-map", "0:a?",
-         "-f", "null", "-"},
-        s.at("timeout"));
+    auto metadata = async(launch::async, [&] { return probe(out, o, true); });
+    Args verify{"-v", "error", "-nostdin", "-xerror"};
+    // Avoid spawning a full set of decoder threads for every concurrent check.
+    int workers = s.at("jobs");
+    if (workers > 1 && !music)
+        verify.insert(
+            verify.end(),
+            {"-threads:v",
+             to_string(clamp(thread::hardware_concurrency() / unsigned(workers), 1u, 8u))});
+    verify.insert(verify.end(),
+                  {"-i", out.u8string(), "-map", "0:v?", "-map", "0:a?", "-f", "null", "-"});
+    run(s.at("ffmpeg"), verify, s.at("timeout"));
     auto result = metadata.get();
     if (result.audioTracks.size() != plan.audio.size() || result.subs.size() != size_t(subCount))
         throw runtime_error("Missing output tracks");
@@ -106,6 +128,7 @@ inline void convert(const Path &src, const Path &out, const vector<Path> &side, 
     }
     if (input.duration > 0 && result.duration + max(2., input.duration * .01) < input.duration)
         throw runtime_error("Output is shorter than expected");
+    return uint64_t(progress.frames);
 }
 inline int doctor(const Options &o, bool test) {
     for (string name : {"ffprobe", "ffmpeg"}) {

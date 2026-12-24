@@ -33,9 +33,13 @@ void validate(const Options &o) {
     folder(o.category);
     if (s.at("encoder") != "auto" && !encoders.count(s.at("encoder").get<string>()))
         throw runtime_error("Encoder must be auto, cpu, nvidia, intel or amd");
-    for (string k : {"smart", "online_metadata"})
+    for (string k : {"smart", "online_metadata", "check_updates"})
         if (!s.at(k).is_boolean())
             throw runtime_error(k + " must be true or false");
+    number(s.at("jobs").dump(), 1, 8);
+    auto decoder = s.at("hwaccel").get<string>();
+    if (decoder != "auto" && decoder != "off" && decoder != "cuda" && decoder != "d3d11va")
+        throw runtime_error("Choose off, auto, cuda or d3d11va for --hwaccel");
     for (string k : {"ffmpeg", "ffprobe"})
         if (!s.at(k).is_string() || s.at(k) == "")
             throw runtime_error(k + " must name an executable");
@@ -71,13 +75,18 @@ void config(Options &o, json data) {
         o.settings[item.key()] = item.value();
     }
 }
+#include "watch.hpp"
 #include "menu.hpp"
 
 void help() {
-    cout << R"(StreamMii 0.0.7
-StreamMii --settings-path
+    cout << R"(StreamMii 0.0.8
+StreamMii [--portable] [--settings-path | --check-updates]
+StreamMii scan INPUT... [--report FILE]
+StreamMii resume
+StreamMii watch FOLDER... -o LIBRARY [options]
 StreamMii doctor [--test-gpu] [--config FILE]
 StreamMii run INPUT... -o LIBRARY [options]
+  --jobs 1..8  --hwaccel off|auto|cuda|d3d11va
   --dry-run  --organize-only  --no-recursive  --force  --quiet
   --category NAME  --title NAME  --year YYYY  --season N  --sport NAME
   --adult-mode solo|group|lgbt-solo|lgbt-group|jav|hentai  --creator NAME
@@ -93,25 +102,41 @@ Categories:
     cout << "\n";
 }
 int cli(Args a) {
+    if (a[0] == "--check-updates") {
+        checkUpdates(true);
+        return 0;
+    }
     if (a[0] == "--settings-path") {
         cout << settingsPath().u8string() << "\n";
         return 0;
     }
     if (a[0] == "--version") {
-        cout << "StreamMii 0.0.7\n";
+        cout << "StreamMii 0.0.8\n";
         return 0;
     }
     if (find(a.begin(), a.end(), "--help") != a.end() || a[0] == "-h") {
         help();
         return 0;
     }
-    if (a[0] != "run" && a[0] != "doctor")
-        throw runtime_error("Use run or doctor");
     Options o;
+    if (a[0] == "resume") {
+        if (a.size() != 1)
+            throw runtime_error("Use resume without arguments");
+        auto runs = interruptedRuns();
+        if (runs.empty())
+            throw runtime_error("No interrupted batches");
+        return batch(restoreRun(runs.front(), o));
+    }
+    o.inspect = a[0] == "scan";
+    o.watch = a[0] == "watch";
+    if (a[0] != "run" && a[0] != "doctor" && !o.inspect && !o.watch)
+        throw runtime_error("Use run, scan, watch, resume or doctor");
     bool gpu = false;
     json overrides = json::object();
     for (size_t i = 1; i < a.size(); ++i) {
         string k = a[i];
+        if (k.empty())
+            throw runtime_error("Empty command line argument");
         auto next = [&]() {
             if (++i == a.size() || a[i].empty())
                 throw runtime_error("Missing value for " + k);
@@ -163,9 +188,9 @@ int cli(Args a) {
             if (!o.people.empty())
                 o.people += " + ";
             o.people += next();
-        } else if (k == "--encoder" || k == "--profile" || k == "--subtitles")
+        } else if (k == "--encoder" || k == "--hwaccel" || k == "--profile" || k == "--subtitles")
             overrides[k.substr(2)] = next();
-        else if (k == "--max-fps" || k == "--timeout" || k == "--video-bitrate" ||
+        else if (k == "--jobs" || k == "--max-fps" || k == "--timeout" || k == "--video-bitrate" ||
                  k == "--audio-bitrate" || k == "--mp3-bitrate") {
             replace(k.begin(), k.end(), '-', '_');
             overrides[k.substr(2)] = json::parse(next());
@@ -178,11 +203,19 @@ int cli(Args a) {
     validate(o);
     if (a[0] == "doctor")
         return doctor(o, gpu);
+    if (o.inspect) {
+        if (o.inputs.empty() || o.copyOnly || o.preview || o.force || !o.library.empty() ||
+            !o.state.empty() || overrides.value("smart", true) == false)
+            throw runtime_error("Use scan INPUT... [--report FILE] without conversion options");
+        return batch(o);
+    }
     if (o.inputs.empty() || o.library.empty())
         throw runtime_error("Specify input and --output");
-    return batch(o);
+    return o.watch ? watchFolders(o) : batch(o);
 }
 int wmain(int argc, wchar_t **argv) {
+    if (argc == 2 && !wcscmp(argv[1], L"--version"))
+        return cli({"--version"});
     SetConsoleCtrlHandler(interrupt, TRUE);
     UINT old = GetConsoleOutputCP();
     SetConsoleOutputCP(CP_UTF8);
@@ -192,16 +225,21 @@ int wmain(int argc, wchar_t **argv) {
         wchar_t path[32768];
         GetModuleFileNameW(nullptr, path, 32768);
         appDir = Path(path).parent_path();
-        if (argc > 1 && Path(argv[1]).is_absolute())
-            interactive = true;
+        portable = fs::is_regular_file(appDir / "StreamMii.portable");
+        int first = 1;
+        if (argc > 1 && wstring(argv[1]) == L"--portable") {
+            portable = true;
+            ++first;
+        }
+        interactive = first == argc || Path(argv[first]).is_absolute();
         if (interactive) {
             Options o;
-            for (int i = 1; i < argc; ++i)
+            for (int i = first; i < argc; ++i)
                 o.inputs.emplace_back(argv[i]);
             result = menu(o);
         } else {
             Args args;
-            for (int i = 1; i < argc; ++i)
+            for (int i = first; i < argc; ++i)
                 args.push_back(Path(argv[i]).u8string());
             result = cli(args);
         }

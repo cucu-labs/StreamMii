@@ -1,6 +1,7 @@
 #pragma once
 #include "probe.hpp"
 #include <charconv>
+#include <optional>
 
 struct StreamPlan {
     bool video = false;
@@ -66,15 +67,15 @@ inline map<int, double> packetRates(const Path &src, const Options &o) {
     return rates;
 }
 
-inline StreamPlan planStreams(const Path &src, const Media &input, const Options &o) {
+inline StreamPlan planStreams(const Path &src, const Media &input, const Options &o,
+                              optional<map<int, double>> &measured) {
     StreamPlan plan;
     bool music = audioExt.count(ext(src));
     plan.audio.resize(music ? 1 : input.audioTracks.size(), false);
     auto &s = o.settings;
     if (!s.at("smart").get<bool>())
         return plan;
-    bool scanned = false;
-    map<int, double> rates;
+    bool scanned = measured.has_value();
     auto withinRate = [&](const json &stream, string setting) {
         double rate = readRatio(stream.value("bit_rate", "0"));
         if (rate <= 0 && stream.contains("tags"))
@@ -83,15 +84,19 @@ inline StreamPlan planStreams(const Path &src, const Media &input, const Options
             if (!scanned) {
                 scanned = true;
                 if (!o.quiet)
-                    cout << "Checking track bitrates..." << endl;
+                    logLine("Checking track bitrates...");
                 try {
-                    rates = packetRates(src, o);
+                    measured = packetRates(src, o);
                 } catch (const exception &) {
                     checkCancel();
                     cerr << "Could not measure bitrates. Encoding unconfirmed tracks.\n";
                 }
             }
-            rate = rates[stream.at("index").get<int>()];
+            if (measured) {
+                auto it = measured->find(stream.at("index").get<int>());
+                if (it != measured->end())
+                    rate = it->second;
+            }
         }
         // Allow for normal VBR variation and rounding of packet durations.
         constexpr double tolerance = 1.05;
@@ -130,10 +135,15 @@ inline StreamPlan planStreams(const Path &src, const Media &input, const Options
 
 class EncoderSelection {
     string automatic;
+    mutex selectionMutex;
 
   public:
-    void useCPU() { automatic = "cpu"; }
+    void useCPU() {
+        lock_guard<mutex> guard(selectionMutex);
+        automatic = "cpu";
+    }
     string select(const Options &o) {
+        lock_guard<mutex> guard(selectionMutex);
         auto &s = o.settings;
         if (s.at("profile") != "h264")
             return "cpu";
@@ -172,9 +182,9 @@ class EncoderSelection {
             }
         }
         if (automatic.empty())
-            useCPU();
+            automatic = "cpu";
         if (!o.quiet)
-            cout << "Auto encoder: " << encoders.at(automatic) << endl;
+            logLine("Auto encoder: " + encoders.at(automatic));
         return automatic;
     }
 };

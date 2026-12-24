@@ -2,13 +2,18 @@
 
 <p align="center">
   Convert and sort movies, TV shows and music for WiiMC on the Nintendo Wii.<br>
-  <strong>0.0.7</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+ (x64)
+  <strong>0.0.8 dev</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+ (x64)
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.7-cpp/streammii.exe">Download streammii.exe</a></strong>
+  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.7-cpp/streammii.exe">Download 0.0.7 (stable)</a></strong>
   &nbsp;·&nbsp; <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.7-cpp">Release notes</a>
+  &nbsp;·&nbsp; <a href="#compiling-on-windows">Build 0.0.8</a>
   &nbsp;·&nbsp; <a href="#license">License</a>
+</p>
+
+<p align="center">
+  <img src="docs/menu.png" alt="StreamMii 0.0.8 main menu with Scan for WiiMC and Watch folders" width="510">
 </p>
 
 ## How to convert videos for WiiMC
@@ -19,34 +24,55 @@
 
 StreamMii uses FFmpeg to convert MP4, MKV and AVI videos to **MKV** (H.264 + AAC) with matching subtitles. Music files become **MP3s**. Your originals stay where they are.
 
-## What's new in 0.0.7?
+## What's new in 0.0.8?
 
-- **Smart conversion** copies compatible tracks and encodes the rest. Use `--reencode` to encode every track.
-- **Auto** in Settings → Encoder tests NVENC, QSV and AMF, with CPU fallback. The progress bar shows FPS and time remaining.
-- Pick **6** after choosing a category to reorder the batch. If anything fails, **7** retries just those files.
-- Optional OMDb lookups use `STREAMMII_OMDB_API_KEY`. Enable them in Settings to look up movie and series titles.
+- **17 · Scan for WiiMC** checks your files, estimates the space needed and lets you convert just the ones that need work.
+- **18 · Watch folders** picks up existing files and new arrivals. Leave StreamMii open and press Ctrl+C to stop.
+- **19 · Resume** shows up after an interrupted batch. Finished files are skipped.
+- **Settings** lets you run up to 8 files at once, use hardware decoding or check GitHub for updates on startup. All three are opt-in.
 
-## Moving StreamMii
+Smart conversion keeps compatible tracks. Use **2** in a category to preview output sizes, **6** to reorder and **7** to retry failures.
 
-Run the new menu once beside your old `StreamMii.json`. It copies your settings to `%APPDATA%\StreamMii\StreamMii.json` if you don't already have a profile. You can then move the EXE. To switch PCs, copy that JSON file to the same location on the new PC and check the folder paths in Settings.
+<details>
+<summary><strong>Settings and portable mode</strong></summary>
 
-New installs default to `Incoming` and `Library` under Videos\StreamMii. Keep the library's `.streammii` folder for conversion history. CLI runs use their own defaults and `--config`.
+The menu saves settings to `%APPDATA%\StreamMii\StreamMii.json`. To go portable, put an empty file called `StreamMii.portable` beside the EXE. Settings, cached probes and unfinished queues then live in the `Portable` folder beside it.
+
+Keep the library's `.streammii` folder for conversion history. CLI runs use flags and `--config`. OMDb lookups use `STREAMMII_OMDB_API_KEY`.
+
+</details>
 
 <details>
 <summary><strong>Command line examples</strong></summary>
 
 ```powershell
-.\streammii.exe --settings-path
+.\streammii.exe scan "D:\Incoming"
+.\streammii.exe watch "D:\Incoming" -o "E:\Wii" --jobs 2
+.\streammii.exe resume
+.\streammii.exe --portable --settings-path
+.\streammii.exe --check-updates
 .\streammii.exe doctor --test-gpu
 .\streammii.exe run "D:\Incoming" -o "E:\Library" --dry-run
-.\streammii.exe run "D:\Incoming" -o "E:\Library" --encoder auto --order smallest --report batch.json
+.\streammii.exe run "D:\Incoming" -o "E:\Library" --encoder auto --hwaccel auto --jobs 3 --report batch.json
 .\streammii.exe run "D:\Incoming" -o "E:\Library" --encoder auto --retry-failed batch.json
 .\streammii.exe run --help
 ```
 
 </details>
 
-## How much faster is smart conversion?
+## Speed
+
+Three copies of a 25-second 720p clip, converted and verified on CPU. libx264 medium at 1000 kbps, stereo AAC at 128 kbps. Median of 5 runs with an empty probe cache.
+
+| Version | One file at a time | Three at once |
+| :--- | ---: | ---: |
+| 0.0.7 | 2.334 s | - |
+| 0.0.8 | 2.329 s | **1.151 s** |
+
+That's **2.03× faster** on this batch with `--jobs 3`. The default is still one file at a time.
+
+<details>
+<summary><strong>0.0.6 vs 0.0.7 and smart conversion</strong></summary>
 
 | Test | [0.0.6](https://github.com/cucu-labs/StreamMii/tree/0.0.6) | 0.0.7 |
 | :--- | ---: | ---: |
@@ -65,6 +91,8 @@ The 720p source needed a full encode in both versions. Here's what happens when 
 
 Median of 5 runs after warm-up, including verification. Same 25-second clip at 30 FPS, FFmpeg 9.0.1, H.264 at 1000 kbps and stereo AAC at 128 kbps. Smart conversion was compared with `--reencode` on CPU.
 
+</details>
+
 **Test PC** · Ryzen 9 9950X3D · RTX 3090 · 64 GB DDR5-6000 CL30 1T · Samsung 9100 PRO NVMe
 
 ## Compiling on Windows
@@ -72,7 +100,7 @@ Median of 5 runs after warm-up, including verification. Same 25-second clip at 3
 Install Visual Studio with **Desktop development with C++** and **C++ CMake tools for Windows**. Open Developer PowerShell for Visual Studio.
 
 ```powershell
-git clone --branch 0.0.7 --single-branch https://github.com/cucu-labs/StreamMii.git
+git clone --branch 0.0.8 --single-branch https://github.com/cucu-labs/StreamMii.git
 cd StreamMii
 cmake -S . -B build -A x64
 cmake --build build --config Release

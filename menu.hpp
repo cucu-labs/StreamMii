@@ -40,7 +40,7 @@ class MenuScreen {
  ___/ / /_/ /  /  __/ /_/ / / / / / / /  / / / /
 /____/\__/_/   \___/\__,_/_/ /_/ /_/_/  /_/_/_/
 )logo";
-        cout << "  STREAMMII 0.0.7   /   " << label << "\n\n";
+        cout << "  STREAMMII 0.0.8   /   " << label << "\n\n";
     }
     void item(int id, const string &label, int width = 0) const {
         color(purple);
@@ -107,7 +107,11 @@ void settingsMenu(const MenuScreen &screen, Options &o) {
              "AAC: " + s["audio_bitrate"].dump() + " kbps",
              "MP3: " + s["mp3_bitrate"].dump() + " kbps",
              string("Smart conversion: ") + (s["smart"].get<bool>() ? "on" : "off"),
-             string("OMDb title lookup: ") + (s["online_metadata"].get<bool>() ? "on" : "off")});
+             string("OMDb title lookup: ") + (s["online_metadata"].get<bool>() ? "on" : "off"),
+             "Simultaneous files: " + s["jobs"].dump(),
+             "Hardware decoding: " + s["hwaccel"].get<string>(),
+             string("Check GitHub on startup: ") +
+                 (s["check_updates"].get<bool>() ? "on" : "off")});
         if (!choice)
             return;
         Options next = o;
@@ -141,6 +145,22 @@ void settingsMenu(const MenuScreen &screen, Options &o) {
                 }
                 settings["online_metadata"] = !s["online_metadata"].get<bool>();
                 break;
+            case 12:
+                settings["jobs"] =
+                    number(ask("  Simultaneous files (1-8)", s["jobs"].dump()), 1, 8);
+                break;
+            case 13: {
+                const Args modes{"off", "auto", "cuda", "d3d11va"};
+                int mode =
+                    screen.list("HARDWARE DECODING", {"Off", "Auto (1080p+ with a GPU encoder)",
+                                                      "NVIDIA CUDA", "D3D11VA"});
+                if (mode)
+                    settings["hwaccel"] = modes[mode - 1];
+                break;
+            }
+            case 14:
+                settings["check_updates"] = !s["check_updates"].get<bool>();
+                break;
             default: {
                 const Args keys = {"max_fps", "video_bitrate", "audio_bitrate", "mp3_bitrate"};
                 auto key = keys.at(choice - 6);
@@ -164,15 +184,18 @@ void settingsMenu(const MenuScreen &screen, Options &o) {
 
 void toolsMenu(const MenuScreen &screen, const Options &o) {
     while (true) {
-        int choice =
-            screen.list("TOOLS / HELP", {"Check FFmpeg and test GPU support",
-                                         "How to use StreamMii", "Show settings location"});
+        int choice = screen.list("TOOLS / HELP",
+                                 {"Check FFmpeg and test GPU support", "How to use StreamMii",
+                                  "Show settings location", "Check GitHub for updates"});
         if (!choice)
             return;
         if (choice == 1)
             doctor(o, true);
+        else if (choice == 4)
+            checkUpdates(true);
         else if (choice == 3)
-            cout << "\n  " << settingsPath().u8string() << "\n";
+            cout << "\n  " << settingsPath().u8string() << "\n"
+                 << "  Put an empty StreamMii.portable beside the EXE for portable mode.\n";
         else
             cout << "\n  Drag media onto StreamMii.exe or set your folders in Settings.\n"
                     "  Pick a category and preview with 2 before converting with 1.\n"
@@ -326,19 +349,82 @@ void categoryMenu(const MenuScreen &screen, Options o) {
     }
 }
 
+void scannerMenu(Options o) {
+    o.inspect = true;
+    vector<Path> needed;
+    auto scanOptions = o;
+    for (auto &src : o.inputs)
+        if (within(fs::absolute(src).lexically_normal(),
+                   fs::absolute(o.library).lexically_normal()))
+            scanOptions.library.clear();
+    batch(scanOptions, nullptr, &needed);
+    if (!needed.empty() &&
+        lower(ask("\n  Convert only files that need changes? (y/n)", "n")) == "y") {
+        if (scanOptions.library.empty())
+            o.library = folderPrompt("Choose a separate output folder", {});
+        if (o.library.empty())
+            return;
+        o.inspect = false;
+        o.settings["smart"] = true;
+        o.inputs = needed;
+        batch(o);
+    }
+    ask("\n  Press Enter to go back");
+}
+
+void recoveryMenu(const MenuScreen &screen, const vector<Path> &runs, const Options &defaults) {
+    for (const auto &path : runs) {
+        screen.page("INTERRUPTED BATCH");
+        Options o;
+        try {
+            o = restoreRun(path, defaults);
+        } catch (const exception &e) {
+            cerr << e.what() << "\n";
+            if (lower(ask("  Forget this queue? (y/n)", "n")) == "y")
+                fs::remove(path);
+            continue;
+        }
+        cout << "  " << o.inputs.size() << " files   |   " << folder(o.category)
+             << (o.copyOnly ? "   |   Organize only" : "   |   Convert")
+             << "\n  First: " << o.inputs.front().u8string()
+             << "\n  To:    " << o.library.u8string() << "\n  Completed files will be skipped.\n\n";
+        screen.item(1, "Resume this batch");
+        screen.item(2, "Forget this queue");
+        if (runs.size() > 1)
+            screen.item(3, "Next batch");
+        screen.item(0, "Back");
+        auto action = screen.choose(runs.size() > 1 ? 3 : 2);
+        if (!action)
+            return;
+        if (action == 1) {
+            batch(o);
+            ask("  Press Enter to go back");
+            return;
+        }
+        if (action == 2 && lower(ask("  Forget this queue? (y/n)", "n")) == "y")
+            fs::remove(path);
+    }
+}
+
 int menu(Options dropped) {
     MenuScreen screen;
     Options o;
     const bool saved = loadPreferences(o);
+    bool updateCheck = o.settings.at("check_updates");
     if (!saved || !dropped.inputs.empty()) {
         screen.page("WELCOME");
-        cout << "  Media made ready for your Wii.\n\n"
-                "  Paste a folder path or press Enter for the default.\n\n";
+        cout << "  Paste a folder path or press Enter for the default.\n\n";
         if (dropped.inputs.empty()) {
             auto original = o.inputs.front();
             o.inputs[0] = folderPrompt("Folder with your media", original);
             if (o.inputs.front() == original)
                 fs::create_directories(original);
+        }
+        if (!dropped.inputs.empty()) {
+            cout << "  Dropped items:\n";
+            for (const auto &path : dropped.inputs)
+                cout << "    " << path.u8string() << "\n";
+            cout << "\n";
         }
         o.library = folderPrompt("Folder for your Wii library", o.library);
         if (dropped.inputs.empty()) {
@@ -354,22 +440,34 @@ int menu(Options dropped) {
         "auto",   "audio", "adult",        "documentaries", "k-drama",  "anime",    "sports",
         "movies", "tv",    "music-videos", "home-videos",   "concerts", "podcasts", "audiobooks"};
     while (true) {
-        screen.page("MAIN MENU");
+        auto runs = interruptedRuns();
+        screen.page(portable ? "MAIN MENU / PORTABLE" : "MAIN MENU");
+        if (updateCheck) {
+            checkUpdates(false);
+            updateCheck = false;
+        }
         auto &sources = dropped.inputs.empty() ? o.inputs : dropped.inputs;
         cout << "  Input:   "
              << (sources.size() == 1 ? sources.front().u8string()
                                      : to_string(sources.size()) + " dropped items")
-             << "\n  Library: " << o.library.u8string() << "\n  Encoder: " << encoderLabel(o)
-             << "   |   Originals: keep\n\n";
+             << "\n  Library: " << o.library.u8string() << "\n  Encoder: "
+             << (o.settings.at("encoder") == "auto" && o.settings.at("profile") == "h264"
+                     ? "Auto"
+                     : encoderLabel(o))
+             << "   |   Jobs: " << o.settings.at("jobs") << "   |   Keep originals\n\n";
         for (int i = 0; i < 7; ++i) {
             screen.item(i + 1, i == 0 ? "Auto (video / audio)" : folder(modes[i]), 25);
             screen.item(i + 10, folder(modes[i + 7]));
         }
         cout << "\n";
+        screen.item(17, "Scan for WiiMC", 25);
+        screen.item(18, "Watch folders");
+        if (!runs.empty())
+            screen.item(19, "Resume interrupted batch");
         screen.item(8, "Settings", 25);
         screen.item(9, "Tools / Help");
         screen.item(0, "Exit");
-        int n = screen.choose(16, "1");
+        int n = screen.choose(runs.empty() ? 18 : 19, "1");
         if (!n)
             return 0;
         try {
@@ -380,7 +478,18 @@ int menu(Options dropped) {
                     dropped.inputs.clear();
             } else if (n == 9)
                 toolsMenu(screen, o);
-            else {
+            else if (n == 19)
+                recoveryMenu(screen, runs, o);
+            else if (n == 17 || n == 18) {
+                Options selection = o;
+                selection.inputs = sources;
+                if (n == 17) {
+                    screen.page("WIIMC SCAN");
+                    scannerMenu(selection);
+                } else if (lower(ask("  Convert existing and new files until Ctrl+C? (y/n)",
+                                     "n")) == "y")
+                    return watchFolders(selection);
+            } else {
                 Options selection = o;
                 selection.inputs = sources;
                 selection.category = modes.at(n < 8 ? n - 1 : n - 3);

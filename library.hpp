@@ -29,13 +29,26 @@ struct Options {
     vector<Path> inputs;
     Path library, state, report, retryReport;
     vector<Path> priority;
-    bool retryOnly = false;
+    bool retryOnly = false, inspect = false;
+    Path recovery;
+    bool watch = false;
     string order = "name";
     bool preview = false, copyOnly = false, force = false, recursive = true, quiet = false;
-    json settings = {{"encoder", "cpu"},     {"profile", "h264"},   {"video_bitrate", 1000},
-                     {"audio_bitrate", 128}, {"mp3_bitrate", 192},  {"max_fps", 30},
-                     {"timeout", 0},         {"subtitles", "keep"}, {"ffmpeg", "ffmpeg"},
-                     {"ffprobe", "ffprobe"}, {"smart", true},       {"online_metadata", false}};
+    json settings = {{"encoder", "cpu"},
+                     {"profile", "h264"},
+                     {"video_bitrate", 1000},
+                     {"audio_bitrate", 128},
+                     {"mp3_bitrate", 192},
+                     {"max_fps", 30},
+                     {"timeout", 0},
+                     {"subtitles", "keep"},
+                     {"ffmpeg", "ffmpeg"},
+                     {"ffprobe", "ffprobe"},
+                     {"smart", true},
+                     {"online_metadata", false},
+                     {"jobs", 1},
+                     {"hwaccel", "off"},
+                     {"check_updates", false}};
 };
 inline string lower(string s) {
     for (auto &c : s)
@@ -43,7 +56,9 @@ inline string lower(string s) {
             c += 'a' - 'A';
     return s;
 }
-inline string two(int i) { return (i < 10 ? "0" : "") + to_string(i); }
+inline string two(int i) {
+    return (i < 10 ? "0" : "") + to_string(i);
+}
 inline string safe(string s) {
     static const regex reserved(R"(^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$)", regex::icase);
     for (auto &c : s)
@@ -77,6 +92,8 @@ inline bool linked(const Path &p) {
     return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT);
 }
 inline bool within(const Path &p, const Path &parent) {
+    if (parent.empty())
+        return false;
     auto it = p.begin();
     for (auto &part : parent) {
         if (part.empty())
@@ -87,12 +104,17 @@ inline bool within(const Path &p, const Path &parent) {
     }
     return true;
 }
-inline string ext(const Path &p) { return lower(p.extension().u8string()); }
+inline string ext(const Path &p) {
+    return lower(p.extension().u8string());
+}
 inline void scan(Path p, const Options &o, map<wstring, Path> &files) {
     checkCancel();
     if (linked(p) || within(p, o.library) || within(p, o.state))
         return;
     if (fs::is_directory(p)) {
+        auto name = lower(p.filename().u8string());
+        if (name == ".streammii" || name.rfind(".streammii-", 0) == 0)
+            return;
         for (auto &item : fs::directory_iterator(p))
             if (!linked(item.path()) && (o.recursive || !item.is_directory()))
                 scan(item.path(), o, files);
@@ -123,7 +145,7 @@ class SubtitleIndex {
             for (const auto &entry : fs::directory_iterator(parent)) {
                 checkCancel();
                 const auto &p = entry.path();
-                if (subExt.count(ext(p)))
+                if (subExt.count(ext(p)) && fs::is_regular_file(p))
                     next.emplace(lower(p.filename().u8string()), p);
             }
             names.swap(next);

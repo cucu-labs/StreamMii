@@ -11,7 +11,9 @@ function Invoke-Batch {
     return $log
 }
 New-Item $source -ItemType Directory | Out-Null
+$savedLocal = $env:LOCALAPPDATA
 try {
+    $env:LOCALAPPDATA = Join-Path $root "Local"
     & ffmpeg -v error -f lavfi -i testsrc2=size=320x240:rate=60 -t 2 -c:v libx264 $episode
     if ($LASTEXITCODE) { throw "Video fixture failed" }
     & ffmpeg -v error -f lavfi -i sine=duration=2 -metadata artist=Test -metadata album=Demo -metadata track=1 (Join-Path $source "Song.flac")
@@ -114,7 +116,42 @@ try {
         !($retryLog -match 'Plan: encode') -or ($retryLog -match 'Show.S02')) {
         throw "Retry should only include the failed input"
     }
+    # Reuse the fixtures to exercise every supported video scan result.
+    $ready = Join-Path $root "Ready.mkv"
+    $remux = Join-Path $root "Remux.mp4"
+    foreach ($file in $ready,$remux) {
+        & ffmpeg -v error -i $mixed -map 0:v -map 0:a:0 -c copy $file
+        if ($LASTEXITCODE) { throw "Scan fixture failed" }
+    }
+    $scan = Join-Path $root "scan.json"
+    $summary = & $Exe scan $ready $remux $mixed $episode --report $scan
+    $rows = Get-Content $scan -Raw | ConvertFrom-Json
+    if ($LASTEXITCODE -or !($summary -match 'Estimated output') -or
+        ($rows.status -join ',') -ne 'VIDEO,AUDIO,OK,COPY') {
+        throw "Unexpected scan: $summary"
+    }
+    $cached = & $Exe scan $ready $remux $mixed $episode
+    if ($LASTEXITCODE -or !($cached -match '4 cached probes')) { throw "Cache miss" }
+    (Get-Item $remux).LastWriteTimeUtc = [datetime]::UtcNow.AddMinutes(-1)
+    if (!((& $Exe scan $ready $remux $mixed $episode) -match '3 cached probes')) {
+        throw "Stale cache entry"
+    }
+    $parallel = Join-Path $root "Parallel"
+    $report = Join-Path $root "parallel.json"
+    $done = & $Exe run $ready $remux $mixed -o $parallel --jobs 3 --title Same --report $report
+    $rows = Get-Content $report -Raw | ConvertFrom-Json
+    $names = $rows | ForEach-Object { Split-Path $_.output -Leaf }
+    if ($LASTEXITCODE -or ($names -join ',') -ne 'Same.mkv,Same (2).mkv,Same (3).mkv' -or
+        !($done -match 'fps overall') -or ($rows.status -ne 'converted')) {
+        throw "Parallel conversion failed: $done"
+    }
+    $again = & $Exe run $ready $remux $mixed -o $parallel --jobs 1 --title Same
+    if ($LASTEXITCODE -or !($again -match '3 skipped')) { throw "Worker count changed output identity" }
+    if ((& $second --portable --settings-path) -ne (Join-Path $otherInstall 'Portable\StreamMii.json')) {
+        throw "Wrong portable path"
+    }
     "Passed"
 } finally {
+    $env:LOCALAPPDATA = $savedLocal
     Remove-Item -LiteralPath $root -Recurse -Force
 }

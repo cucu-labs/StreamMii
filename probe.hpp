@@ -2,10 +2,12 @@
 #include "library.hpp"
 struct Media {
     json video, tags;
+    string container;
     vector<string> subs;
     vector<json> audioTracks;
     double duration = 0;
 };
+NLOHMANN_DEFINE_TYPE_NON_INTRUSIVE(Media, video, tags, container, subs, audioTracks, duration)
 inline double readRatio(string value) {
     double a = 0, b = 1;
     char sep;
@@ -15,12 +17,20 @@ inline double readRatio(string value) {
         in >> b;
     return b > 0 ? a / b : 0;
 }
-inline Media probe(const Path &file, const Options &o) {
+inline Media probe(const Path &file, const Options &o, bool verify = false) {
     Media info;
-    auto data = json::parse(
-        run(o.settings.at("ffprobe"),
-            {"-v", "error", "-show_streams", "-show_format", "-of", "json", file.u8string()},
-            o.settings.at("timeout")));
+    Args args{"-v", "error", "-of", "json"};
+    if (verify)
+        args.insert(
+            args.end(),
+            {"-show_entries",
+             "stream=index,codec_type,codec_name,width,height,pix_fmt,avg_frame_rate,level,profile,"
+             "has_b_frames,channels,sample_rate:stream_disposition=attached_pic:format=duration"});
+    else
+        args.insert(args.end(), {"-show_streams", "-show_format"});
+    args.push_back(file.u8string());
+    auto data = json::parse(run(o.settings.at("ffprobe"), args, o.settings.at("timeout")));
+    info.container = data["format"].value("format_name", "");
     info.tags = data["format"]["tags"];
     info.duration = readRatio(data["format"].value("duration", "0"));
     for (auto &s : data["streams"]) {
