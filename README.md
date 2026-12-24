@@ -2,12 +2,12 @@
 
 <p align="center">
   Convert and sort movies, TV shows and music for WiiMC on the Nintendo Wii.<br>
-  <strong>0.0.8 dev</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+ (x64)
+  <strong>0.0.8</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+ (x64)
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.7-cpp/streammii.exe">Download 0.0.7 (stable)</a></strong>
-  &nbsp;·&nbsp; <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.7-cpp">Release notes</a>
+  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.8-cpp/streammii.exe">Download streammii.exe</a></strong>
+  &nbsp;·&nbsp; <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.8-cpp">Release notes</a>
   &nbsp;·&nbsp; <a href="#compiling-on-windows">Build 0.0.8</a>
   &nbsp;·&nbsp; <a href="#license">License</a>
 </p>
