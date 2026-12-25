@@ -1,12 +1,8 @@
 cmake_minimum_required(VERSION 3.20)
 project(StreamMii VERSION 0.0.9 LANGUAGES CXX)
-set(JSON_HEADER "${CMAKE_CURRENT_BINARY_DIR}/json.hpp")
-file(DOWNLOAD https://raw.githubusercontent.com/nlohmann/json/v3.11.3/single_include/nlohmann/json.hpp
-     "${JSON_HEADER}" TLS_VERIFY ON
-     EXPECTED_HASH SHA256=9bea4c8066ef4a1c206b2be5a36302f8926f7fdc6087af5d20b417d0cf103ea6)
 add_executable(StreamMii main.cpp)
 
-target_include_directories(StreamMii PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
+target_include_directories(StreamMii PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 target_compile_features(StreamMii PRIVATE cxx_std_17)
 if(UNIX)
   find_package(Threads REQUIRED)

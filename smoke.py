@@ -6,6 +6,7 @@ import subprocess
 import sys
 import tempfile
 
+sys.stdout.reconfigure(errors="backslashreplace")
 exe = Path(sys.argv[1]).resolve()
 with tempfile.TemporaryDirectory() as tmp:
     root = Path(tmp).resolve()
@@ -26,7 +27,7 @@ with tempfile.TemporaryDirectory() as tmp:
     source = root / "clips"
     source.mkdir(exist_ok=True)
     clip = source / "Film $1 (日本).mkv"
-    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "testsrc2=size=320x240:rate=25",
+    subprocess.run(["ffmpeg", "-v", "error", "-f", "lavfi", "-i", "smptebars=size=320x240:rate=25",
                     "-f", "lavfi", "-i", "anullsrc", "-t", "2", "-c:v", "libx264", "-c:a", "aac",
                     clip], check=True)
     (source / "Film 2.mkv").write_bytes(clip.read_bytes())
