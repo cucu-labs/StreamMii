@@ -1,5 +1,11 @@
 name: Native builds
-on: [push, pull_request]
+on:
+  push:
+    paths-ignore: ['README.md', 'docs/**']
+  pull_request:
+concurrency:
+  group: native-${{ github.ref }}
+  cancel-in-progress: true
 permissions:
   contents: read
 jobs:

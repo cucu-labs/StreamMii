@@ -107,7 +107,7 @@ inline bool within(const Path &p, const Path &parent) {
     if (parent.empty())
         return false;
     auto it = p.begin();
-    for (auto &part : parent) {
+    for (const auto &part : parent) {
         if (part.empty())
             continue;
         if (it == p.end() || pathKey(*it) != pathKey(part))
