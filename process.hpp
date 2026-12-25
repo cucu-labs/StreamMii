@@ -7,16 +7,27 @@
 #include <mutex>
 #include <regex>
 #include <set>
-#include <shlobj.h>
+#include <algorithm>
+#include <chrono>
+#include <cstring>
+#include <cmath>
+#include <map>
 #include <sstream>
 #include <vector>
+#ifdef _WIN32
+#include <shlobj.h>
 #include <windows.h>
+#endif
 
 namespace fs = std::filesystem;
 using namespace std;
 using json = nlohmann::json;
 using Path = fs::path;
 using Args = vector<string>;
+inline Path appDir;
+inline bool portable = false;
+inline void checkCancel();
+#ifdef _WIN32
 inline volatile LONG cancelled = 0;
 inline BOOL WINAPI interrupt(DWORD type) {
     if (type != CTRL_C_EVENT && type != CTRL_BREAK_EVENT)
@@ -24,26 +35,38 @@ inline BOOL WINAPI interrupt(DWORD type) {
     InterlockedExchange(&cancelled, 1);
     return TRUE;
 }
+inline auto processId() {
+    return GetCurrentProcessId();
+}
+#else
+#include "posix.hpp"
+inline auto processId() {
+    return getpid();
+}
+#endif
 inline void checkCancel() {
     if (cancelled)
         throw runtime_error("Cancelled");
 }
-inline Path appDir;
-inline bool portable = false;
 inline Path userDirectory(bool roaming = false) {
     if (portable)
         return appDir / "Portable";
+#ifdef _WIN32
     wchar_t buffer[32768];
     DWORD size = GetEnvironmentVariableW(roaming ? L"APPDATA" : L"LOCALAPPDATA", buffer, 32768);
     if (!size || size >= 32768 || !Path(buffer).is_absolute())
         throw runtime_error("Cannot locate AppData. Try --portable.");
     return Path(buffer) / "StreamMii";
+#else
+    return profileDirectory(roaming);
+#endif
 }
 inline mutex consoleMutex;
 inline void logLine(const string &line) {
     lock_guard<mutex> lock(consoleMutex);
     cout << line << endl;
 }
+#ifdef _WIN32
 inline Path executable(string name) {
     Path p = fs::u8path(name);
     if (p.has_parent_path())
@@ -159,3 +182,4 @@ inline string run(const string &tool, const Args &args, double timeout = 0,
         throw runtime_error(tool + " exited with " + to_string(code));
     return out;
 }
+#endif

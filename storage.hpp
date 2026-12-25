@@ -34,8 +34,7 @@ struct Stage {
         ensure(parent);
         static atomic<unsigned long> sequence{0};
         for (int i = 0; i < 1000; ++i) {
-            path = parent /
-                   (".streammii-" + to_string(GetCurrentProcessId()) + "-" + to_string(sequence++));
+            path = parent / (".streammii-" + to_string(processId()) + "-" + to_string(sequence++));
             if (fs::create_directory(path))
                 return;
         }
@@ -47,10 +46,20 @@ struct Stage {
     }
 };
 inline void publish(const Path &from, const Path &to, bool replace = false) {
+#ifdef _WIN32
     if (!MoveFileExW(from.c_str(), to.c_str(),
                      MOVEFILE_WRITE_THROUGH | (replace ? MOVEFILE_REPLACE_EXISTING : 0)))
         throw runtime_error("Cannot publish " + to.u8string() + " (Windows error " +
                             to_string(GetLastError()) + ")");
+#elif defined(__APPLE__)
+    if ((replace ? ::rename(from.c_str(), to.c_str())
+                 : renamex_np(from.c_str(), to.c_str(), RENAME_EXCL)) != 0)
+        throw system_error(errno, generic_category(), "Cannot publish " + to.string());
+#else
+    if (renameat2(AT_FDCWD, from.c_str(), AT_FDCWD, to.c_str(), replace ? 0 : RENAME_NOREPLACE) !=
+        0)
+        throw system_error(errno, generic_category(), "Cannot publish " + to.string());
+#endif
 }
 inline void writeReport(Path path, const json &data, bool replace = false) {
     Stage temp(path.parent_path());

@@ -38,7 +38,7 @@ struct Job {
 
     explicit Job(const Path &path) : src(path), row({{"source", path.u8string()}}) {}
 
-    void prepare(const Options &o, set<wstring> &reserved, InputProbe info,
+    void prepare(const Options &o, set<PathKey> &reserved, InputProbe info,
                  SubtitleIndex &subtitles) {
         if (linked(src) || info.before != stamp(src))
             throw runtime_error("Input changed while waiting for processing");
@@ -206,10 +206,12 @@ struct Job {
 // of external processes and the amount of work queued before cancellation.
 inline size_t previewWorkers() {
     size_t workers = clamp(thread::hardware_concurrency() / 2, 1u, 12u);
+#ifdef _WIN32
     MEMORYSTATUSEX memory{};
     memory.dwLength = sizeof(memory);
     if (GlobalMemoryStatusEx(&memory))
         workers = min(workers, max<size_t>(1, memory.ullAvailPhys / (256ull << 20)));
+#endif
     return workers;
 }
 
@@ -220,7 +222,7 @@ inline int batch(Options o, vector<Path> *failures = nullptr, vector<Path> *need
         o.settings["smart"] = true;
     if (!o.report.empty() && !o.preview && fs::exists(o.report))
         throw runtime_error("Report already exists");
-    set<wstring> reserved;
+    set<PathKey> reserved;
     auto files = fileQueue(o);
     if (files.empty()) {
         cout << "No matching files.\n";

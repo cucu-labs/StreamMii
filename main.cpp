@@ -1,6 +1,8 @@
 #include "jobs.hpp"
 #include <fcntl.h>
+#ifdef _WIN32
 #include <io.h>
+#endif
 
 string ask(string prompt, string fallback = "") {
     cout << prompt;
@@ -8,6 +10,7 @@ string ask(string prompt, string fallback = "") {
         cout << " [" << fallback << "]";
     cout << "> " << flush;
     string answer;
+#ifdef _WIN32
     if (_isatty(_fileno(stdin))) {
         wchar_t buffer[4096];
         DWORD n = 0;
@@ -16,7 +19,9 @@ string ask(string prompt, string fallback = "") {
         wstring line(buffer, n);
         line.erase(line.find_last_not_of(L"\r\n") + 1);
         answer = Path(line).u8string();
-    } else if (!getline(cin, answer))
+    } else
+#endif
+        if (!getline(cin, answer))
         throw runtime_error("Input closed");
     if (answer.size() >= 2 && answer.front() == '"' && answer.back() == '"')
         answer = answer.substr(1, answer.size() - 2);
@@ -79,7 +84,7 @@ void config(Options &o, json data) {
 #include "menu.hpp"
 
 void help() {
-    cout << R"(StreamMii 0.0.8
+    cout << R"(StreamMii 0.0.9
 StreamMii [--portable] [--settings-path | --check-updates]
 StreamMii scan INPUT... [--report FILE]
 StreamMii resume
@@ -111,7 +116,7 @@ int cli(Args a) {
         return 0;
     }
     if (a[0] == "--version") {
-        cout << "StreamMii 0.0.8\n";
+        cout << "StreamMii 0.0.9\n";
         return 0;
     }
     if (find(a.begin(), a.end(), "--help") != a.end() || a[0] == "-h") {
@@ -213,21 +218,33 @@ int cli(Args a) {
         throw runtime_error("Specify input and --output");
     return o.watch ? watchFolders(o) : batch(o);
 }
+#ifdef _WIN32
 int wmain(int argc, wchar_t **argv) {
     if (argc == 2 && !wcscmp(argv[1], L"--version"))
         return cli({"--version"});
     SetConsoleCtrlHandler(interrupt, TRUE);
     UINT old = GetConsoleOutputCP();
     SetConsoleOutputCP(CP_UTF8);
+    bool terminal = _isatty(_fileno(stdin));
+#else
+int main(int argc, char **argv) {
+    signal(SIGINT, interrupt);
+    signal(SIGTERM, interrupt);
+    bool terminal = isatty(STDIN_FILENO);
+#endif
     bool interactive = argc == 1;
     int result = 1;
     try {
+#ifdef _WIN32
         wchar_t path[32768];
         GetModuleFileNameW(nullptr, path, 32768);
         appDir = Path(path).parent_path();
+#else
+        appDir = programDirectory();
+#endif
         portable = fs::is_regular_file(appDir / "StreamMii.portable");
         int first = 1;
-        if (argc > 1 && wstring(argv[1]) == L"--portable") {
+        if (argc > 1 && Path(argv[1]) == "--portable") {
             portable = true;
             ++first;
         }
@@ -245,14 +262,16 @@ int wmain(int argc, wchar_t **argv) {
         }
     } catch (const exception &e) {
         cerr << e.what() << "\n";
-        if (interactive && !cancelled && _isatty(_fileno(stdin))) {
+        if (interactive && !cancelled && terminal) {
             try {
                 ask("Press Enter to close");
             } catch (...) {
             }
         }
     }
+#ifdef _WIN32
     if (old)
         SetConsoleOutputCP(old);
+#endif
     return cancelled ? 130 : result;
 }

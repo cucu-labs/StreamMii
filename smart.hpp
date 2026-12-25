@@ -47,7 +47,14 @@ inline map<int, double> packetRates(const Path &src, const Options &o) {
             if (!field(id))
                 continue;
             auto &t = tracks[id];
-            if (!field(duration) || !field(size) || !isfinite(duration) || duration <= 0)
+            // FFprobe emits decimal seconds. Older libc++ only implements
+            // integer from_chars. The comma terminates this field.
+            char *tail = nullptr;
+            duration = strtod(cursor, &tail);
+            bool valid = tail > cursor && tail < end && *tail == ',';
+            if (valid)
+                cursor = tail + 1;
+            if (!valid || !field(size) || !isfinite(duration) || duration <= 0)
                 t.complete = false;
             else {
                 t.seconds += duration;

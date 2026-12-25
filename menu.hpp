@@ -4,6 +4,7 @@
 
 // Use console attributes instead of ANSI escapes on Windows 7.
 class MenuScreen {
+#ifdef _WIN32
     HANDLE out = GetStdHandle(STD_OUTPUT_HANDLE);
     CONSOLE_SCREEN_BUFFER_INFO original{};
     bool console = GetConsoleScreenBufferInfo(out, &original) != 0;
@@ -33,6 +34,20 @@ class MenuScreen {
                     SetConsoleCursorPosition(out, {0, info.srWindow.Top});
             }
         }
+#else
+    bool console = isatty(STDOUT_FILENO) && !getenv("NO_COLOR");
+    int purple = 95;
+    void color(int fg) const {
+        if (console)
+            cout << "\033[" << fg << "m";
+    }
+
+  public:
+    ~MenuScreen() { color(0); }
+    void page(string label) const {
+        if (console)
+            cout << "\033[2J\033[H";
+#endif
         color(purple);
         cout << R"logo(   _____ __                            __  ____ _
   / ___// /_________  ____ _____ ___  /  |/  (_|_)
@@ -40,12 +55,16 @@ class MenuScreen {
  ___/ / /_/ /  /  __/ /_/ / / / / / / /  / / / /
 /____/\__/_/   \___/\__,_/_/ /_/ /_/_/  /_/_/_/
 )logo";
-        cout << "  STREAMMII 0.0.8   /   " << label << "\n\n";
+        cout << "  STREAMMII 0.0.9   /   " << label << "\n\n";
     }
     void item(int id, const string &label, int width = 0) const {
         color(purple);
         cout << " " << right << setw(2) << id << " > ";
+#ifdef _WIN32
         color(FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE | FOREGROUND_INTENSITY);
+#else
+        color(97);
+#endif
         cout << left << setw(width) << label << right;
         color(purple);
         if (!width)
@@ -139,7 +158,7 @@ void settingsMenu(const MenuScreen &screen, Options &o) {
             case 11:
                 if (!s["online_metadata"].get<bool>()) {
                     cout << "  Send movie and series titles and years to OMDb.\n"
-                            "  Set STREAMMII_OMDB_API_KEY in Windows before launching.\n";
+                            "  Set STREAMMII_OMDB_API_KEY before launching.\n";
                     if (lower(ask("  Enable lookups? (y/n)", "n")) != "y")
                         continue;
                 }
@@ -153,7 +172,7 @@ void settingsMenu(const MenuScreen &screen, Options &o) {
                 const Args modes{"off", "auto", "cuda", "d3d11va"};
                 int mode =
                     screen.list("HARDWARE DECODING", {"Off", "Auto (1080p+ with a GPU encoder)",
-                                                      "NVIDIA CUDA", "D3D11VA"});
+                                                      "NVIDIA CUDA", "D3D11VA (Windows)"});
                 if (mode)
                     settings["hwaccel"] = modes[mode - 1];
                 break;
@@ -197,7 +216,7 @@ void toolsMenu(const MenuScreen &screen, const Options &o) {
             cout << "\n  " << settingsPath().u8string() << "\n"
                  << "  Put an empty StreamMii.portable beside the EXE for portable mode.\n";
         else
-            cout << "\n  Drag media onto StreamMii.exe or set your folders in Settings.\n"
+            cout << "\n  Pass media paths on launch or set your folders in Settings.\n"
                     "  Pick a category and preview with 2 before converting with 1.\n"
                     "  Originals are kept. Completed files are skipped automatically.\n"
                     "  Press Ctrl+C to cancel a conversion.\n";

@@ -6,6 +6,7 @@ inline Path settingsPath() {
 }
 
 inline Path mediaRoot() {
+#ifdef _WIN32
     PWSTR path = nullptr;
     auto hr = SHGetKnownFolderPath(FOLDERID_Videos, KF_FLAG_DONT_VERIFY, nullptr, &path);
     Path result = SUCCEEDED(hr) ? Path(path) : Path();
@@ -13,6 +14,11 @@ inline Path mediaRoot() {
     if (result.empty())
         throw runtime_error("Cannot locate your Videos folder.");
     return result / "StreamMii";
+#elif defined(__APPLE__)
+    return homeDirectory() / "Movies/StreamMii";
+#else
+    return homeDirectory() / "Videos/StreamMii";
+#endif
 }
 
 inline void savePreferences(const Options &o, bool replace = true) {

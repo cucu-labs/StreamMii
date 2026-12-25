@@ -6,7 +6,7 @@ struct Progress {
     string label;
     bool quiet;
     double duration, seconds = 0, frames = 0;
-    ULONGLONG start = GetTickCount64();
+    chrono::steady_clock::time_point start = chrono::steady_clock::now();
     string pending;
     void read(const char *chunk, size_t count) {
         pending.append(chunk, count);
@@ -21,7 +21,8 @@ struct Progress {
             if (quiet || line.rfind("progress=", 0) != 0)
                 continue;
             bool end = line.find("end") != string::npos;
-            double elapsed = max(0.001, (GetTickCount64() - start) / 1000.);
+            double elapsed =
+                max(0.001, chrono::duration<double>(chrono::steady_clock::now() - start).count());
             int pct = end ? 100 : duration > 0 ? int(min(99., 100 * seconds / duration)) : 0;
             string eta =
                 end ? "0s"

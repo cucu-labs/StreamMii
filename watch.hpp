@@ -23,7 +23,7 @@ inline int watchFolders(Options o) {
         } catch (const fs::filesystem_error &e) {
             if (e.code() != errc::no_such_file_or_directory)
                 throw;
-            Sleep(500);
+            this_thread::sleep_for(chrono::milliseconds(500));
             continue;
         }
         SubtitleIndex subtitles;
@@ -47,9 +47,15 @@ inline int watchFolders(Options o) {
                 if (entry.processed)
                     continue;
                 if (!all_of(group.begin(), group.end(), [](const Path &p) {
+#ifdef _WIN32
                         Handle read(CreateFileW(p.c_str(), GENERIC_READ, FILE_SHARE_READ, nullptr,
                                                 OPEN_EXISTING, 0, nullptr));
                         return read.h != INVALID_HANDLE_VALUE;
+#else
+                        Descriptor reader;
+                        reader.fd = open(p.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+                        return reader.fd >= 0 && flock(reader.fd, LOCK_SH | LOCK_NB) == 0;
+#endif
                     }))
                     continue;
                 ready.inputs.push_back(file);
@@ -74,7 +80,7 @@ inline int watchFolders(Options o) {
         }
         previous.swap(current);
         for (int i = 0; i < 30 && !cancelled; ++i)
-            Sleep(100);
+            this_thread::sleep_for(chrono::milliseconds(100));
     }
     return 130;
 }

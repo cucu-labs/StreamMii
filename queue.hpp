@@ -1,12 +1,6 @@
 #pragma once
 #include "library.hpp"
 
-inline wstring pathKey(const Path &p) {
-    auto key = p.native();
-    CharLowerBuffW(key.data(), (DWORD)key.size());
-    return key;
-}
-
 inline void setRoots(Options &o) {
     if (o.inspect && o.library.empty())
         return;
@@ -17,7 +11,7 @@ inline void setRoots(Options &o) {
 // Re-scan before each run. A saved order or report can filter the caller's
 // inputs but never add a path outside the selected source folders.
 inline vector<Path> fileQueue(const Options &o) {
-    map<wstring, Path> found;
+    map<PathKey, Path> found;
     for (const auto &p : o.inputs) {
         auto src = fs::absolute(p).lexically_normal();
         if (!fs::exists(src) || linked(src) || within(src, o.library) || within(src, o.state))

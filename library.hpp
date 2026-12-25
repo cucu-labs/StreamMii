@@ -87,9 +87,21 @@ inline string folder(string category) {
             return p.second;
     throw runtime_error("Unknown category " + category);
 }
+using PathKey = Path::string_type;
+inline PathKey pathKey(const Path &p) {
+    auto key = p.native();
+#ifdef _WIN32
+    CharLowerBuffW(key.data(), (DWORD)key.size());
+#endif
+    return key;
+}
 inline bool linked(const Path &p) {
+#ifdef _WIN32
     auto attrs = GetFileAttributesW(p.c_str());
     return attrs != INVALID_FILE_ATTRIBUTES && (attrs & FILE_ATTRIBUTE_REPARSE_POINT);
+#else
+    return fs::is_symlink(p);
+#endif
 }
 inline bool within(const Path &p, const Path &parent) {
     if (parent.empty())
@@ -98,7 +110,7 @@ inline bool within(const Path &p, const Path &parent) {
     for (auto &part : parent) {
         if (part.empty())
             continue;
-        if (it == p.end() || _wcsicmp(it->c_str(), part.c_str()))
+        if (it == p.end() || pathKey(*it) != pathKey(part))
             return false;
         ++it;
     }
@@ -107,7 +119,7 @@ inline bool within(const Path &p, const Path &parent) {
 inline string ext(const Path &p) {
     return lower(p.extension().u8string());
 }
-inline void scan(Path p, const Options &o, map<wstring, Path> &files) {
+inline void scan(Path p, const Options &o, map<PathKey, Path> &files) {
     checkCancel();
     if (linked(p) || within(p, o.library) || within(p, o.state))
         return;
@@ -124,9 +136,7 @@ inline void scan(Path p, const Options &o, map<wstring, Path> &files) {
     if (fs::is_regular_file(p) &&
         (o.category == "auto" ? (audioExt.count(ext(p)) || videoExt.count(ext(p)))
                               : (music ? audioExt : videoExt).count(ext(p)))) {
-        auto key = p.native();
-        CharLowerBuffW(key.data(), (DWORD)key.size());
-        files.emplace(key, p);
+        files.emplace(pathKey(p), p);
     }
 }
 // Keep only the most recent folder. Files arrive in path order, and most

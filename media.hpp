@@ -15,7 +15,11 @@ inline string decoderFor(const Media &media, const string &encoder, const Option
     static const set<string> codecs{"h264", "hevc", "av1", "vp9"};
     if (encoder == "cpu" || v.value("width", 0) < 1920 || !codecs.count(v.value("codec_name", "")))
         return "";
+#ifdef _WIN32
     return encoder == "nvidia" ? "cuda" : "d3d11va";
+#else
+    return encoder == "nvidia" ? "cuda" : "";
+#endif
 }
 
 inline uint64_t convert(const Path &src, const Path &out, const vector<Path> &side,

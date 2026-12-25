@@ -5,6 +5,22 @@
 void config(Options &, json);
 void validate(const Options &);
 
+struct QueueLock {
+#ifdef _WIN32
+    Handle handle;
+    bool acquire(const Path &path) {
+        handle.h = CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
+        return handle.h != INVALID_HANDLE_VALUE;
+    }
+#else
+    Descriptor handle;
+    bool acquire(const Path &path) {
+        handle.fd = open(path.c_str(), O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        return handle.fd >= 0 && flock(handle.fd, LOCK_EX | LOCK_NB) == 0;
+    }
+#endif
+};
+
 // Keep the exact queue outside the media library. Completed jobs already have
 // durable records, so recovery only needs to replay the queue without --force.
 inline Path recoveryDirectory() {
@@ -20,9 +36,8 @@ inline vector<Path> interruptedRuns() {
         auto path = item.path();
         if (ext(path) != ".json" || linked(path) || !item.is_regular_file())
             continue;
-        Handle available(
-            CreateFileW(path.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr));
-        if (available.h != INVALID_HANDLE_VALUE)
+        QueueLock available;
+        if (available.acquire(path))
             runs.push_back(path);
     }
     sort(runs.rbegin(), runs.rend());
@@ -31,12 +46,12 @@ inline vector<Path> interruptedRuns() {
 
 inline string runId() {
     return to_string(chrono::system_clock::now().time_since_epoch().count()) + "-" +
-           to_string(GetCurrentProcessId());
+           to_string(processId());
 }
 
 struct Recovery {
     Path file;
-    Handle active;
+    QueueLock active;
     void start(const Options &o, const vector<Path> &files) {
         if (o.preview || o.inspect)
             return;
@@ -59,14 +74,13 @@ struct Recovery {
                 data["files"].push_back(src.u8string());
             writeReport(file, data);
         }
-        active.h = CreateFileW(file.c_str(), GENERIC_READ, 0, nullptr, OPEN_EXISTING, 0, nullptr);
-        if (active.h == INVALID_HANDLE_VALUE)
+        if (!active.acquire(file))
             throw runtime_error("Cannot lock recovery file. Is this batch already running?");
     }
     void finish() {
         if (file.empty())
             return;
-        active.close();
+        active.handle.close();
         fs::remove(file);
     }
 };

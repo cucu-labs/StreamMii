@@ -1,0 +1,41 @@
+name: Native builds
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-22.04
+            target: linux-x86_64
+          - os: macos-15
+            target: macos-universal
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends ffmpeg libcurl4-openssl-dev pkg-config
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+      - name: Install macOS dependencies
+        if: runner.os == 'macOS'
+        run: |
+          command -v ffmpeg || HOMEBREW_NO_AUTO_UPDATE=1 brew install ffmpeg
+          cmake -S . -B build -DCMAKE_BUILD_TYPE=Release '-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64' -DCMAKE_OSX_DEPLOYMENT_TARGET=13.0
+      - run: cmake --build build --parallel 2
+      - run: python3 smoke.py build/streammii
+      - name: Package
+        run: |
+          file build/streammii
+          tar -czf streammii-${{ matrix.target }}.tar.gz LICENSE JSON-LICENSE.txt -C build streammii
+      - uses: actions/upload-artifact@v4
+        with:
+          name: streammii-${{ matrix.target }}
+          path: streammii-*.tar.gz
