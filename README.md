@@ -2,29 +2,33 @@
 
 <p align="center">
   Convert and sort movies, TV shows and music for WiiMC on the Nintendo Wii.<br>
-  <strong>0.0.8</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+ (x64)
+  <strong>0.0.9</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+, Linux and macOS
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.8-cpp/streammii.exe">Download streammii.exe</a></strong>
-  &nbsp;·&nbsp; <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.8-cpp">Release notes</a>
-  &nbsp;·&nbsp; <a href="#compiling-on-windows">Build 0.0.8</a>
+  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.9-cpp/streammii.exe">Windows x64 (.exe)</a></strong>
+  &nbsp;·&nbsp; <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.9-cpp/streammii-linux-x86_64.tar.gz">Linux x64</a></strong>
+  &nbsp;·&nbsp; <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.9-cpp/streammii-macos-universal.tar.gz">macOS (Apple Silicon + Intel)</a></strong><br>
+  <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.9-cpp">Release notes</a>
+  &nbsp;·&nbsp; <a href="#compiling">Build from source</a>
   &nbsp;·&nbsp; <a href="#license">License</a>
 </p>
 
 <p align="center">
-  <img src="docs/menu.png" alt="StreamMii 0.0.8 main menu with Scan for WiiMC and Watch folders" width="510">
+  <img src="docs/menu.png" alt="StreamMii 0.0.9 main menu with Scan for WiiMC and Watch folders" width="510">
 </p>
 
 ## How to convert videos for WiiMC
 
-1. Put `ffmpeg.exe` and `ffprobe.exe` beside `streammii.exe` or on your PATH.
-2. Drag a folder onto the EXE and choose where to save your library.
+1. Install FFmpeg and FFprobe or put both beside StreamMii.
+2. On Windows, drag a folder onto `streammii.exe`. On Linux or macOS, extract the archive and run `./streammii` in a terminal.
 3. Pick a category or press Enter for **Auto**. Choose `1` to convert or `2` to preview.
 
 StreamMii uses FFmpeg to convert MP4, MKV and AVI videos to **MKV** (H.264 + AAC) with matching subtitles. Music files become **MP3s**. Your originals stay where they are.
 
-## What's new in 0.0.8?
+The Linux download targets Ubuntu 22.04 or newer with libcurl. The Mac build requires macOS 13 or newer.
+
+## Menu shortcuts
 
 - **17 · Scan for WiiMC** checks your files, estimates the space needed and lets you convert just the ones that need work.
 - **18 · Watch folders** picks up existing files and new arrivals. Leave StreamMii open and press Ctrl+C to stop.
@@ -36,7 +40,13 @@ Smart conversion keeps compatible tracks. Use **2** in a category to preview out
 <details>
 <summary><strong>Settings and portable mode</strong></summary>
 
-The menu saves settings to `%APPDATA%\StreamMii\StreamMii.json`. To go portable, put an empty file called `StreamMii.portable` beside the EXE. Settings, cached probes and unfinished queues then live in the `Portable` folder beside it.
+Run StreamMii with `--settings-path` to find your settings.
+
+- Windows · `%APPDATA%\StreamMii`
+- Linux · `~/.config/streammii` or `$XDG_CONFIG_HOME/streammii`
+- macOS · `~/Library/Application Support/StreamMii`
+
+For portable mode, put an empty file called `StreamMii.portable` beside the program.
 
 Keep the library's `.streammii` folder for conversion history. CLI runs use flags and `--config`. OMDb lookups use `STREAMMII_OMDB_API_KEY`.
 
@@ -60,7 +70,7 @@ Keep the library's `.streammii` folder for conversion history. CLI runs use flag
 
 </details>
 
-## Speed
+## Speed on Windows
 
 Three copies of a 25-second 720p clip, converted and verified on CPU. libx264 medium at 1000 kbps, stereo AAC at 128 kbps. Median of 5 runs with an empty probe cache.
 
@@ -95,19 +105,33 @@ Median of 5 runs after warm-up, including verification. Same 25-second clip at 3
 
 **Test PC** · Ryzen 9 9950X3D · RTX 3090 · 64 GB DDR5-6000 CL30 1T · Samsung 9100 PRO NVMe
 
-## Compiling on Windows
+## Compiling
+
+Use CMake 3.20+ and a C++17 compiler. The JSON header is included.
+
+**Windows**
 
 Install Visual Studio with **Desktop development with C++** and **C++ CMake tools for Windows**. Open Developer PowerShell for Visual Studio.
 
 ```powershell
-git clone --branch 0.0.8 --single-branch https://github.com/cucu-labs/StreamMii.git
+git clone --branch 0.0.9 --single-branch https://github.com/cucu-labs/StreamMii.git
 cd StreamMii
 cmake -S . -B build -A x64
 cmake --build build --config Release
 .\build\Release\StreamMii.exe --version
 ```
 
-CMake 3.20+ downloads nlohmann/json on the first build. You'll find `StreamMii.exe` in `build\Release`. FFmpeg and FFprobe are only needed at runtime.
+**Linux and macOS**
+
+Install `build-essential cmake pkg-config libcurl4-openssl-dev ffmpeg` on Ubuntu. On macOS, install Xcode Command Line Tools and run `brew install cmake ffmpeg`.
+
+```sh
+git clone --branch 0.0.9 --single-branch https://github.com/cucu-labs/StreamMii.git
+cd StreamMii
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build
+./build/streammii --version
+```
 
 ## License
 

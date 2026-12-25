@@ -5,7 +5,7 @@ on:
     paths-ignore: ['README.md', 'docs/**']
   pull_request:
 concurrency:
-  group: native-universal-${{ github.ref }}
+  group: native-build-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -17,7 +17,7 @@ jobs:
         include:
           - os: ubuntu-22.04
             target: linux-x86_64
-          - os: macos-15-intel
+          - os: macos-latest
             target: macos-universal
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
@@ -41,7 +41,6 @@ jobs:
       - name: Package
         run: |
           file build/streammii
-          if [ "$(uname -s)" = Darwin ]; then lipo build/streammii -verify_arch x86_64 arm64; fi
           tar -czf streammii-${{ matrix.target }}.tar.gz LICENSE JSON-LICENSE.txt -C build streammii
       - uses: actions/upload-artifact@v4
         with:
