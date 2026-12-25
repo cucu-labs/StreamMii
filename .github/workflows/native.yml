@@ -1,10 +1,11 @@
 name: Native builds
 on:
   push:
+    branches: ["**"]
     paths-ignore: ['README.md', 'docs/**']
   pull_request:
 concurrency:
-  group: native-${{ github.ref }}
+  group: native-build-${{ github.ref }}
   cancel-in-progress: true
 permissions:
   contents: read
@@ -16,12 +17,12 @@ jobs:
         include:
           - os: ubuntu-22.04
             target: linux-x86_64
-          - os: macos-15
+          - os: macos-latest
             target: macos-universal
     runs-on: ${{ matrix.os }}
     timeout-minutes: 20
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           persist-credentials: false
       - name: Install Linux dependencies
