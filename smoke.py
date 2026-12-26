@@ -44,4 +44,10 @@ with tempfile.TemporaryDirectory() as tmp:
     run("run", "out", "-o", "remux", "--report", "copy.json")
     copied = json.loads((root / "copy.json").read_text(encoding="utf-8"))
     assert len(copied) == 2 and all(r["video"] == "copy" for r in copied)
+    clip.with_suffix(".srt").write_text("1\n00:00:00,000 --> 00:00:01,000\nTest\n", encoding="utf-8")
+    run("run", clip, "-o", "samples-test", "--sample", "--jobs", "auto", "--encoder", "cpu")
+    sample = next((root / "samples-test" / "Samples").rglob("*.mkv"))
+    streams = json.loads(subprocess.check_output(
+        ["ffprobe", "-v", "error", "-show_streams", "-of", "json", sample]))["streams"]
+    assert any(stream["codec_type"] == "subtitle" for stream in streams)
     print("Passed")

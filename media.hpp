@@ -37,8 +37,6 @@ inline uint64_t convert(const Path &src, const Path &out, const vector<Path> &si
     if (!decoder.empty())
         add({"-hwaccel", decoder});
     add({"-i", src.u8string(), "-progress", "pipe:1", "-nostats"});
-    if (s.at("sample").get<bool>())
-        add({"-t", "30"});
     if (music) {
         add({"-map", "0:a:0"});
         if (plan.audio.at(0))
@@ -100,6 +98,9 @@ inline uint64_t convert(const Path &src, const Path &out, const vector<Path> &si
     }
     if (s.at("normalize").get<bool>() && !plan.audio.empty())
         add({"-af", "loudnorm=I=-16:LRA=11:TP=-1.5"});
+    // Output options must follow every input, including sidecar subtitles.
+    if (s.at("sample").get<bool>())
+        add({"-t", "30"});
     args.push_back(out.u8string());
     Progress progress(input.duration, s.at("jobs") == 1 ? "" : src.filename().u8string(), o.quiet);
     run(s.at("ffmpeg"), args, s.at("timeout"),
