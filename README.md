@@ -1,4 +1,11 @@
-# StreamMii
+# StreamMii 0.0.4
+
+**The latest non-vibecoded version of StreamMii.**
+
+This is the original Python release. For the current version, see [StreamMii](https://github.com/cucu-labs/StreamMii).
+
+> **Heads up** — Run this in a separate folder with copies of your media. It scans subfolders and can delete originals and subtitle files.
+
 A simple tool that converts media into Wii compatible formats for smooth playback
 
 ## Features
