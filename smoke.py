@@ -21,7 +21,7 @@ with tempfile.TemporaryDirectory() as tmp:
         result.check_returncode()
         return result.stdout
 
-    assert "0.0.9" in run("--version")
+    assert "0.1.0" in run("--version")
     assert str(root) in run("--settings-path")
     assert "MAIN MENU" in run(keys=f"{root}/clips\n{root}/out\n0\n")
     source = root / "clips"

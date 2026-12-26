@@ -137,6 +137,12 @@ inline StreamPlan planStreams(const Path &src, const Media &input, const Options
                         track.value("channels", 0) == 2 &&
                         withinRate(track, music ? "mp3_bitrate" : "audio_bitrate");
     }
+    if (s.at("normalize").get<bool>())
+        fill(plan.audio.begin(), plan.audio.end(), false);
+    if (!music &&
+        (s.at("crop").get<bool>() || input.video.value("color_transfer", "") == "smpte2084" ||
+         input.video.value("color_transfer", "") == "arib-std-b67"))
+        plan.video = false;
     return plan;
 }
 
@@ -158,6 +164,9 @@ class EncoderSelection {
             return s.at("encoder").get<string>();
         if (!automatic.empty())
             return automatic;
+#ifdef __APPLE__
+        automatic = "videotoolbox";
+#else
         for (string id : {"nvidia", "intel", "amd"}) {
             try {
                 run(s.at("ffmpeg"),
@@ -188,6 +197,11 @@ class EncoderSelection {
                 checkCancel();
             }
         }
+#ifdef __linux__
+        if (automatic.empty() && fs::exists("/dev/dri/renderD128"))
+            automatic = "vaapi";
+#endif
+#endif
         if (automatic.empty())
             automatic = "cpu";
         if (!o.quiet)

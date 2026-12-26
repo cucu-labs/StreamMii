@@ -2,14 +2,14 @@
 
 <p align="center">
   Convert and sort movies, TV shows and music for WiiMC on the Nintendo Wii.<br>
-  <strong>0.0.9</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+, Linux and macOS
+  <strong>0.1.0</strong> &nbsp;·&nbsp; C++ &nbsp;·&nbsp; Windows 7+, Linux and macOS
 </p>
 
 <p align="center">
-  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.9-cpp/streammii.exe">Windows x64 (.exe)</a></strong>
-  &nbsp;·&nbsp; <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.9-cpp/streammii-linux-x86_64.tar.gz">Linux x64</a></strong>
-  &nbsp;·&nbsp; <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.0.9-cpp/streammii-macos-universal.tar.gz">macOS (Apple Silicon + Intel)</a></strong><br>
-  <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.0.9-cpp">Release notes</a>
+  <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.1.0-cpp/streammii.exe">Windows x64 (.exe)</a></strong>
+  &nbsp;·&nbsp; <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.1.0-cpp/streammii-linux-x86_64.tar.gz">Linux x64</a></strong>
+  &nbsp;·&nbsp; <strong><a href="https://github.com/cucu-labs/StreamMii/releases/download/0.1.0-cpp/streammii-macos-universal.tar.gz">macOS (Apple Silicon + Intel)</a></strong><br>
+  <a href="https://github.com/cucu-labs/StreamMii/releases/tag/0.1.0-cpp">Release notes</a>
   &nbsp;·&nbsp; <a href="#compiling">Build from source</a>
   &nbsp;·&nbsp; <a href="#license">License</a>
 </p>
@@ -19,7 +19,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/menu.png" alt="StreamMii 0.0.9 main menu with Scan for WiiMC and Watch folders" width="510">
+  <img src="docs/menu.png" alt="StreamMii 0.1.0 main menu with Scan for WiiMC and Watch folders" width="510">
 </p>
 
 ## How to convert videos for WiiMC
@@ -31,6 +31,12 @@
 StreamMii uses FFmpeg to convert MP4, MKV and AVI videos to **MKV** (H.264 + AAC) with matching subtitles. Music files become **MP3s**. Your originals stay where they are.
 
 The Linux download targets Ubuntu 22.04 or newer with libcurl. The Mac build requires macOS 13 or newer.
+
+## New in 0.1.0
+
+Try `--sample` for a 30-second clip in `Samples` or `--jobs auto` to let StreamMii pick how many files to process at once.
+
+Optional flags include `--crop` for black bars, `--normalize` for audio, `--language eng` for English audio tracks and `--tone-map` for HDR to SDR. Tone mapping needs FFmpeg with zscale and tonemap.
 
 ## Menu shortcuts
 
@@ -118,7 +124,7 @@ Use CMake 3.20+ and a C++17 compiler. The JSON header is included.
 Install Visual Studio with **Desktop development with C++** and **C++ CMake tools for Windows**. Open Developer PowerShell for Visual Studio.
 
 ```powershell
-git clone --branch 0.0.9 --single-branch https://github.com/cucu-labs/StreamMii.git
+git clone --branch 0.1.0 --single-branch https://github.com/cucu-labs/StreamMii.git
 cd StreamMii
 cmake -S . -B build -A x64
 cmake --build build --config Release
@@ -130,7 +136,7 @@ cmake --build build --config Release
 Install `build-essential cmake pkg-config libcurl4-openssl-dev ffmpeg` on Ubuntu. On macOS, install Xcode Command Line Tools and run `brew install cmake ffmpeg`.
 
 ```sh
-git clone --branch 0.0.9 --single-branch https://github.com/cucu-labs/StreamMii.git
+git clone --branch 0.1.0 --single-branch https://github.com/cucu-labs/StreamMii.git
 cd StreamMii
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
 cmake --build build

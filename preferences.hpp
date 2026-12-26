@@ -29,7 +29,8 @@ inline void savePreferences(const Options &o, bool replace = true) {
     // Keep the 0.0.7 settings object readable when switching back to stable.
     auto settings = o.settings;
     json extras;
-    for (string key : {"jobs", "hwaccel", "check_updates"}) {
+    for (string key : {"jobs", "hwaccel", "check_updates", "crop", "tone_map", "normalize",
+                       "language", "sample"}) {
         extras[key] = settings.at(key);
         settings.erase(key);
     }

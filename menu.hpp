@@ -55,7 +55,7 @@ class MenuScreen {
  ___/ / /_/ /  /  __/ /_/ / / / / / / /  / / / /
 /____/\__/_/   \___/\__,_/_/ /_/ /_/_/  /_/_/_/
 )logo";
-        cout << "  STREAMMII 0.0.9   /   " << label << "\n\n";
+        cout << "  STREAMMII 0.1.0   /   " << label << "\n\n";
     }
     void item(int id, const string &label, int width = 0) const {
         color(purple);

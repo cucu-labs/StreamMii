@@ -37,11 +37,15 @@ void validate(const Options &o) {
     auto &s = o.settings;
     folder(o.category);
     if (s.at("encoder") != "auto" && !encoders.count(s.at("encoder").get<string>()))
-        throw runtime_error("Encoder must be auto, cpu, nvidia, intel or amd");
-    for (string k : {"smart", "online_metadata", "check_updates"})
+        throw runtime_error("Encoder must be auto, cpu, nvidia, intel, amd, vaapi or videotoolbox");
+    for (string k :
+         {"smart", "online_metadata", "check_updates", "crop", "tone_map", "normalize", "sample"})
         if (!s.at(k).is_boolean())
             throw runtime_error(k + " must be true or false");
-    number(s.at("jobs").dump(), 1, 8);
+    if (s.at("jobs") != "auto")
+        number(s.at("jobs").dump(), 1, 8);
+    if (!s.at("language").is_string())
+        throw runtime_error("Expected audio language code");
     auto decoder = s.at("hwaccel").get<string>();
     if (decoder != "auto" && decoder != "off" && decoder != "cuda" && decoder != "d3d11va")
         throw runtime_error("Choose off, auto, cuda or d3d11va for --hwaccel");
@@ -84,20 +88,21 @@ void config(Options &o, json data) {
 #include "menu.hpp"
 
 void help() {
-    cout << R"(StreamMii 0.0.9
+    cout << R"(StreamMii 0.1.0
 StreamMii [--portable] [--settings-path | --check-updates]
 StreamMii scan INPUT... [--report FILE]
 StreamMii resume
 StreamMii watch FOLDER... -o LIBRARY [options]
 StreamMii doctor [--test-gpu] [--config FILE]
 StreamMii run INPUT... -o LIBRARY [options]
-  --jobs 1..8  --hwaccel off|auto|cuda|d3d11va
+  --crop  --tone-map  --normalize  --language CODE  --sample (first 30 seconds)
+  --jobs auto|1..8  --hwaccel off|auto|cuda|d3d11va
   --dry-run  --organize-only  --no-recursive  --force  --quiet
   --category NAME  --title NAME  --year YYYY  --season N  --sport NAME
   --adult-mode solo|group|lgbt-solo|lgbt-group|jav|hentai  --creator NAME
   --smart | --reencode  --online-metadata (uses STREAMMII_OMDB_API_KEY)
   --order name|reverse|smallest|largest  --retry-failed REPORT
-  --encoder auto|cpu|amd|intel|nvidia  --profile h264|mpeg4  --subtitles keep|none
+  --encoder auto|cpu|amd|intel|nvidia|vaapi|videotoolbox  --profile h264|mpeg4  --subtitles keep|none
   --video-bitrate KBPS  --audio-bitrate KBPS  --mp3-bitrate KBPS
   --max-fps N  --timeout SECONDS  --config FILE  --report FILE  --state-dir DIR
 Categories:
@@ -116,7 +121,7 @@ int cli(Args a) {
         return 0;
     }
     if (a[0] == "--version") {
-        cout << "StreamMii 0.0.9\n";
+        cout << "StreamMii 0.1.0\n";
         return 0;
     }
     if (find(a.begin(), a.end(), "--help") != a.end() || a[0] == "-h") {
@@ -195,7 +200,16 @@ int cli(Args a) {
             o.people += next();
         } else if (k == "--encoder" || k == "--hwaccel" || k == "--profile" || k == "--subtitles")
             overrides[k.substr(2)] = next();
-        else if (k == "--jobs" || k == "--max-fps" || k == "--timeout" || k == "--video-bitrate" ||
+        else if (k == "--jobs") {
+            string value = next();
+            overrides["jobs"] = value == "auto" ? json(value) : json(number(value, 1, 8));
+        } else if (k == "--language")
+            overrides["language"] = lower(next());
+        else if (k == "--crop" || k == "--normalize" || k == "--sample")
+            overrides[k.substr(2)] = true;
+        else if (k == "--tone-map")
+            overrides["tone_map"] = true;
+        else if (k == "--max-fps" || k == "--timeout" || k == "--video-bitrate" ||
                  k == "--audio-bitrate" || k == "--mp3-bitrate") {
             replace(k.begin(), k.end(), '-', '_');
             overrides[k.substr(2)] = json::parse(next());
@@ -216,6 +230,11 @@ int cli(Args a) {
     }
     if (o.inputs.empty() || o.library.empty())
         throw runtime_error("Specify input and --output");
+    if (o.settings.at("sample").get<bool>()) {
+        if (o.watch || o.copyOnly)
+            throw runtime_error("Sample requires conversion");
+        o.library /= "Samples";
+    }
     return o.watch ? watchFolders(o) : batch(o);
 }
 #ifdef _WIN32

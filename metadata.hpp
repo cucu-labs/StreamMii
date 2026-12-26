@@ -32,7 +32,7 @@ inline json getJson(const string &hostname, const string &url) {
 #ifdef _WIN32
     wstring server(hostname.begin(), hostname.end());
     HttpHandle session{
-        WinHttpOpen(L"StreamMii/0.0.9", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0)};
+        WinHttpOpen(L"StreamMii/0.1.0", WINHTTP_ACCESS_TYPE_DEFAULT_PROXY, nullptr, nullptr, 0)};
     if (!session.value)
         throw runtime_error("Network unavailable");
     WinHttpSetTimeouts(session.value, 4000, 5000, 5000, 6000);
@@ -87,7 +87,7 @@ inline json getJson(const string &hostname, const string &url) {
     };
     auto handle = client.get();
     curl_easy_setopt(handle, CURLOPT_URL, address.c_str());
-    curl_easy_setopt(handle, CURLOPT_USERAGENT, "StreamMii/0.0.9");
+    curl_easy_setopt(handle, CURLOPT_USERAGENT, "StreamMii/0.1.0");
     curl_easy_setopt(handle, CURLOPT_TIMEOUT, 10L);
     curl_easy_setopt(handle, CURLOPT_NOSIGNAL, 1L);
     curl_easy_setopt(handle, CURLOPT_FAILONERROR, 1L);
@@ -106,7 +106,7 @@ inline void checkUpdates(bool manual) {
         smatch m;
         if (!regex_match(tag, m, regex(R"(v?(\d+)\.(\d+)\.(\d+)(-cpp)?)")))
             throw runtime_error("Unexpected release tag");
-        if (vector<int>{stoi(m[1]), stoi(m[2]), stoi(m[3])} > vector<int>{0, 0, 9})
+        if (vector<int>{stoi(m[1]), stoi(m[2]), stoi(m[3])} > vector<int>{0, 1, 0})
             cout << "StreamMii " << tag
                  << " available at https://github.com/cucu-labs/StreamMii/releases/latest\n";
         else if (manual)

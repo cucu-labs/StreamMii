@@ -16,8 +16,12 @@ inline const vector<pair<string, string>> categories = {{"auto", "Auto"},
                                                         {"podcasts", "Podcasts"},
                                                         {"audiobooks", "Audiobooks"},
                                                         {"adult", "Adult"}};
-inline const map<string, string> encoders = {
-    {"cpu", "libx264"}, {"nvidia", "h264_nvenc"}, {"amd", "h264_amf"}, {"intel", "h264_qsv"}};
+inline const map<string, string> encoders = {{"videotoolbox", "h264_videotoolbox"},
+                                             {"vaapi", "h264_vaapi"},
+                                             {"cpu", "libx264"},
+                                             {"nvidia", "h264_nvenc"},
+                                             {"amd", "h264_amf"},
+                                             {"intel", "h264_qsv"}};
 inline const set<string> audioExt = {".mp3", ".flac", ".wav",  ".aac", ".m4a", ".ogg", ".opus",
                                      ".wma", ".aiff", ".alac", ".m4b", ".ape", ".aif"};
 inline const set<string> videoExt = {".mkv",  ".mp4", ".avi", ".mov",  ".wmv", ".flv",
@@ -48,7 +52,12 @@ struct Options {
                      {"online_metadata", false},
                      {"jobs", 1},
                      {"hwaccel", "off"},
-                     {"check_updates", false}};
+                     {"check_updates", false},
+                     {"crop", false},
+                     {"normalize", false},
+                     {"tone_map", false},
+                     {"language", ""},
+                     {"sample", false}};
 };
 inline string lower(string s) {
     for (auto &c : s)

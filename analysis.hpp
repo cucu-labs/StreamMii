@@ -10,7 +10,7 @@ struct InputProbe {
     optional<map<int, double>> rates;
     Path cache;
     json key;
-    bool cached = false;
+    bool cached = false, measured = false;
 
     void save() const {
         if (cache.empty())

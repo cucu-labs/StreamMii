@@ -1,5 +1,6 @@
 #pragma once
 #include "media.hpp"
+#include "workers.hpp"
 #include "queue.hpp"
 #include <deque>
 #include <thread>
@@ -49,8 +50,7 @@ struct Job {
         if (music ? media.audioTracks.empty() : media.video.is_null())
             throw runtime_error("No matching media stream");
         if (!music && !o.copyOnly) {
-            string tr = media.video.value("color_transfer", "");
-            if (tr == "smpte2084" || tr == "arib-std-b67")
+            if (isHDR(media.video) && !o.settings.at("tone_map").get<bool>())
                 throw runtime_error("HDR input needs tone mapping first");
         }
         side = music || o.settings.at("subtitles") == "none" ? vector<Path>{} : subtitles.find(src);
@@ -71,6 +71,11 @@ struct Job {
             auto &keySettings = signature["settings"];
             for (string key : {"online_metadata", "jobs", "hwaccel", "check_updates"})
                 keySettings.erase(key);
+            for (string key : {"sample", "tone_map", "normalize", "crop"})
+                if (keySettings[key] == false)
+                    keySettings.erase(key);
+            if (keySettings["language"] == "")
+                keySettings.erase("language");
             keySettings.erase("smart");
             if (!o.copyOnly && !o.settings.at("smart").get<bool>())
                 keySettings["reencode"] = true;
@@ -92,15 +97,40 @@ struct Job {
                 }
             }
         }
-        bool hadRates = info.rates.has_value();
+        bool hadRates = info.rates.has_value() && !info.measured;
+        auto language = o.settings.at("language").get<string>();
+        // Keep the original probe in the cache even when a track is selected.
+        Media raw;
+        if (!music && !o.copyOnly && !language.empty() && !media.audioTracks.empty()) {
+            raw = media;
+            auto &tracks = media.audioTracks;
+            tracks.erase(remove_if(tracks.begin(), tracks.end(),
+                                   [&](const json &track) {
+                                       return !track.contains("tags") ||
+                                              lower(track.at("tags").value("language", "")) !=
+                                                  language;
+                                   }),
+                         tracks.end());
+            if (tracks.empty())
+                throw runtime_error("No audio track tagged " + language);
+        }
         if (!o.copyOnly) {
             plan = planStreams(src, media, o, info.rates);
             row["plan"] = plan.describe();
         }
         if (info.before != stamp(src))
             throw runtime_error("Input changed during scan");
-        if (!o.preview && (!info.cached || (!hadRates && info.rates)))
-            info.save();
+        if (!o.preview && (!info.cached || (!hadRates && info.rates))) {
+            if (raw.video.is_null())
+                info.save();
+            else {
+                swap(media, raw);
+                info.save();
+                swap(media, raw);
+            }
+        }
+        if (o.settings.at("sample").get<bool>())
+            media.duration = media.duration > 0 ? min(30., media.duration) : 30.;
         double sideBytes = 0;
         for (auto &p : side)
             sideBytes += fs::file_size(p);
@@ -131,6 +161,11 @@ struct Job {
 
     void execute(const Options &o, EncoderSelection &selection) {
         bool music = audioExt.count(ext(src)) != 0;
+        if (!music && !o.copyOnly && o.settings.at("crop").get<bool>()) {
+            auto filter = detectBorders(src, input, o);
+            input.video["border_filter"] = filter;
+            row["crop"] = filter;
+        }
         Stage stage(paths.front().parent_path());
         vector<Path> temp;
         for (auto &p : paths)
@@ -228,6 +263,10 @@ inline int batch(Options o, vector<Path> *failures = nullptr, vector<Path> *need
         cout << "No matching files.\n";
         return 0;
     }
+    if (o.settings.at("jobs") == "auto") {
+        o.settings["jobs"] = min(files.size(), size_t(chooseWorkers(o)));
+        logLine("Automatic workers: " + o.settings.at("jobs").dump());
+    }
     Recovery recovery;
     recovery.start(o, files);
     json tool;
@@ -264,8 +303,16 @@ inline int batch(Options o, vector<Path> *failures = nullptr, vector<Path> *need
     for (size_t i = 0; i < files.size(); ++i) {
         while (next != files.end() && pending.size() < window) {
             auto path = *next++;
-            pending.push_back(
-                async(policy, [path, &o, &tool] { return inspectInput(path, o, tool); }));
+            pending.push_back(async(policy, [path, &o, &tool] {
+                auto info = inspectInput(path, o, tool);
+                if (!o.copyOnly && !info.rates && (o.inspect || o.preview) &&
+                    (!info.media.video.is_null() ||
+                     (audioExt.count(ext(path)) && !info.media.audioTracks.empty()))) {
+                    planStreams(path, info.media, o, info.rates);
+                    info.measured = info.rates.has_value();
+                }
+                return info;
+            }));
         }
         waitForSlot();
         auto current = move(pending.front());

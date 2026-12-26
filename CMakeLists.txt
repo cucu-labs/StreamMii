@@ -1,5 +1,5 @@
 cmake_minimum_required(VERSION 3.20)
-project(StreamMii VERSION 0.0.9 LANGUAGES CXX)
+project(StreamMii VERSION 0.1.0 LANGUAGES CXX)
 add_executable(StreamMii main.cpp)
 
 target_include_directories(StreamMii PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/third_party")

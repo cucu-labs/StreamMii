@@ -17,6 +17,7 @@ inline int watchFolders(Options o) {
     map<Path, Seen> previous;
     logLine("Watching existing and new files. Press Ctrl+C to stop.");
     while (!cancelled) {
+        checkCancel();
         vector<Path> queue;
         try {
             queue = fileQueue(o);

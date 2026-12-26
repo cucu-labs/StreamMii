@@ -1,6 +1,7 @@
 #pragma once
 #include "progress.hpp"
 #include "smart.hpp"
+#include "filters.hpp"
 #include <future>
 #include <thread>
 
@@ -31,9 +32,13 @@ inline uint64_t convert(const Path &src, const Path &out, const vector<Path> &si
     auto add = [&](Args a) { args.insert(args.end(), a.begin(), a.end()); };
     auto rate = [&](string key) { return to_string(s.at(key).get<int>()) + "k"; };
     int subCount = 0;
+    if (encoder == "vaapi")
+        add({"-vaapi_device", "/dev/dri/renderD128"});
     if (!decoder.empty())
         add({"-hwaccel", decoder});
     add({"-i", src.u8string(), "-progress", "pipe:1", "-nostats"});
+    if (s.at("sample").get<bool>())
+        add({"-t", "30"});
     if (music) {
         add({"-map", "0:a:0"});
         if (plan.audio.at(0))
@@ -43,18 +48,22 @@ inline uint64_t convert(const Path &src, const Path &out, const vector<Path> &si
     } else {
         for (auto &p : side)
             add({"-i", p.u8string()});
-        add({"-map", "0:" + to_string(input.video.at("index").get<int>()), "-map", "0:a?",
-             "-map_metadata", "0", "-map_chapters", "0"});
+        add({"-map", "0:" + to_string(input.video.at("index").get<int>()), "-map_metadata", "0",
+             "-map_chapters", "0"});
+        for (auto &track : input.audioTracks)
+            add({"-map", "0:" + to_string(track.at("index").get<int>())});
         if (plan.video)
             add({"-c:v", "copy"});
         else {
-            add({"-vf", filters(input.video, s.at("max_fps")), "-c:v",
-                 avc ? encoders.at(encoder) : "mpeg4", "-bf", "0", "-g", "60", "-b:v",
+            add({"-vf",
+                 videoFilters(input, o) + (encoder == "vaapi" ? ",format=nv12,hwupload" : ""),
+                 "-c:v", avc ? encoders.at(encoder) : "mpeg4", "-bf", "0", "-g", "60", "-b:v",
                  rate("video_bitrate")});
             if (avc && encoder == "cpu")
                 add({"-preset", "medium", "-refs", "1"});
             if (avc)
-                add({"-profile:v", encoder == "amd" ? "constrained_baseline" : "baseline",
+                add({"-profile:v",
+                     (encoder == "amd" || encoder == "vaapi") ? "constrained_baseline" : "baseline",
                      "-level:v", "3.0", "-maxrate", rate("video_bitrate"), "-bufsize",
                      to_string(2 * s.at("video_bitrate").get<int>()) + "k"});
         }
@@ -89,6 +98,8 @@ inline uint64_t convert(const Path &src, const Path &out, const vector<Path> &si
             }
         }
     }
+    if (s.at("normalize").get<bool>() && !plan.audio.empty())
+        add({"-af", "loudnorm=I=-16:LRA=11:TP=-1.5"});
     args.push_back(out.u8string());
     Progress progress(input.duration, s.at("jobs") == 1 ? "" : src.filename().u8string(), o.quiet);
     run(s.at("ffmpeg"), args, s.at("timeout"),
