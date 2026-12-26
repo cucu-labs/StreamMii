@@ -15,6 +15,10 @@
 </p>
 
 <p align="center">
+  Don't want vibecoded software? <a href="https://github.com/cucu-labs/StreamMii/tree/0.0.4">Grab 0.0.4</a>, the last non-vibecoded version. :D
+</p>
+
+<p align="center">
   <img src="docs/menu.png" alt="StreamMii 0.0.9 main menu with Scan for WiiMC and Watch folders" width="510">
 </p>
 
